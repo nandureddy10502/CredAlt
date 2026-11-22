@@ -3,22 +3,22 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiUrl } from '../config/api';
 import {
+  StatusIndicator,
+  ScoreScaleBar,
+  formatCurrency,
+  formatDossierId,
+  formatLivelihood,
+} from './LedgerPrimitives';
+import {
   Search,
-  Filter,
-  PlusCircle,
+  Plus,
   Database,
-  CheckCircle,
-  XCircle,
-  AlertTriangle,
-  Clock,
-  TrendingUp,
-  AlertOctagon,
+  AlertCircle,
   ChevronRight,
-  ShieldAlert,
 } from 'lucide-react';
 
 export default function Dashboard() {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const navigate = useNavigate();
 
   const [applications, setApplications] = useState([]);
@@ -42,7 +42,7 @@ export default function Dashboard() {
 
       const data = await res.json();
       if (res.status === 503) {
-        setErrorMessage(data.error || 'Database Service Unavailable. MongoDB is disconnected.');
+        setErrorMessage(data.error || 'MongoDB is currently unavailable.');
         setApplications([]);
         return;
       }
@@ -50,10 +50,10 @@ export default function Dashboard() {
       if (data.success && Array.isArray(data.data)) {
         setApplications(data.data);
       } else {
-        setErrorMessage(data.error || 'Failed to fetch application records.');
+        setErrorMessage(data.error || 'Unable to load application records.');
       }
     } catch (err) {
-      setErrorMessage(err.message || 'Error communicating with backend.');
+      setErrorMessage(err.message || 'Unable to reach the backend service.');
     } finally {
       setLoading(false);
     }
@@ -80,35 +80,50 @@ export default function Dashboard() {
       if (data.success && Array.isArray(data.data)) {
         setApplications((prev) => [...data.data, ...prev]);
       } else {
-        setErrorMessage(data.error || 'Failed to seed demo data.');
+        setErrorMessage(data.error || 'Unable to seed sample profiles.');
       }
     } catch (err) {
-      setErrorMessage(err.message || 'Failed to seed demo data.');
+      setErrorMessage(err.message || 'Unable to seed sample profiles.');
     } finally {
       setIsSeeding(false);
     }
   };
 
-  // KPI Calculations
+  // Portfolio metrics
   const totalApps = applications.length;
   const avgTrustScore =
     totalApps > 0
       ? Math.round(applications.reduce((acc, a) => acc + (a.aiResults?.trustScore ?? 0), 0) / totalApps)
       : 0;
-  const pendingCount = applications.filter((a) => a.status === 'PENDING' || a.status === 'MANUAL_REVIEW').length;
-  const highRiskCount = applications.filter((a) => a.aiResults?.creditTier === 'HIGH_RISK').length;
+  const pendingCount = applications.filter(
+    (a) => a.status === 'PENDING' || a.status === 'MANUAL_REVIEW'
+  ).length;
+  const highRiskCount = applications.filter(
+    (a) => a.aiResults?.creditTier === 'HIGH_RISK'
+  ).length;
+  const approvedCount = applications.filter((a) => a.status === 'APPROVED').length;
 
-  // Filter & Search Logic
+  // Tier counts for proportional portfolio strip
+  const tierCounts = {
+    EXCELLENT: applications.filter((a) => a.aiResults?.creditTier === 'EXCELLENT').length,
+    GOOD: applications.filter((a) => a.aiResults?.creditTier === 'GOOD').length,
+    FAIR: applications.filter((a) => a.aiResults?.creditTier === 'FAIR').length,
+    HIGH_RISK: highRiskCount,
+  };
+
+  // Filter & Search
   const filteredApps = applications.filter((app) => {
+    const query = searchTerm.trim().toLowerCase();
     const nameMatch =
-      app.applicantSnapshot?.fullName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      app.applicantSnapshot?.email?.toLowerCase().includes(searchTerm.toLowerCase());
+      !query ||
+      app.applicantSnapshot?.fullName?.toLowerCase().includes(query) ||
+      app.applicantSnapshot?.email?.toLowerCase().includes(query) ||
+      formatDossierId(app._id || app.id).toLowerCase().includes(query);
     const statusMatch = statusFilter === 'ALL' || app.status === statusFilter;
     const tierMatch = tierFilter === 'ALL' || app.aiResults?.creditTier === tierFilter;
     return nameMatch && statusMatch && tierMatch;
   });
 
-  // Sorting Logic
   const sortedApps = [...filteredApps].sort((a, b) => {
     if (sortBy === 'score_desc') {
       return (b.aiResults?.trustScore ?? 0) - (a.aiResults?.trustScore ?? 0);
@@ -119,242 +134,252 @@ export default function Dashboard() {
     return new Date(b.createdAt) - new Date(a.createdAt);
   });
 
-  const getTierBadge = (tier, score) => {
-    switch (tier) {
-      case 'EXCELLENT':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600"></span>
-            {score} • Prime
-          </span>
-        );
-      case 'GOOD':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
-            {score} • Good
-          </span>
-        );
-      case 'FAIR':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
-            {score} • Fair
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-600"></span>
-            {score} • High Risk
-          </span>
-        );
-    }
-  };
-
-  const getStatusBadge = (st) => {
-    switch (st) {
-      case 'APPROVED':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-700">
-            <CheckCircle className="w-3 h-3 text-emerald-600" /> Approved
-          </span>
-        );
-      case 'REJECTED':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-700">
-            <XCircle className="w-3 h-3 text-rose-600" /> Declined
-          </span>
-        );
-      case 'MANUAL_REVIEW':
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700">
-            <AlertTriangle className="w-3 h-3 text-amber-600" /> Review
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-zinc-100 text-zinc-700">
-            <Clock className="w-3 h-3 text-zinc-500" /> Pending
-          </span>
-        );
-    }
-  };
+  const statusTabs = [
+    { key: 'ALL', label: 'All' },
+    { key: 'PENDING', label: 'Pending' },
+    { key: 'MANUAL_REVIEW', label: 'Under review' },
+    { key: 'APPROVED', label: 'Approved' },
+    { key: 'REJECTED', label: 'Declined' },
+  ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16 animate-fade-in">
-      {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 pb-12 animate-enter">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-zinc-900 tracking-tight">
-            Loan Officer Underwriting Console
+          <h1 className="text-2xl font-medium text-ink-primary leading-tight">
+            Underwriting queue
           </h1>
-          <p className="text-xs text-zinc-500 mt-0.5">
-            Strict persistence mode • Alternative credit telemetry evaluation & supervisory decisioning
+          <p className="text-sm text-ink-secondary mt-1">
+            Alternative credit dossiers scored from digital wallet, utility, and gig telemetry
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={handleSeedDemoData}
             disabled={isSeeding}
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 transition shadow-xs disabled:opacity-50"
+            className="h-9 px-4 inline-flex items-center gap-2 text-[13px] font-medium rounded-lg bg-ledger-surface border border-hairline text-ink-primary hover:bg-ledger-raised transition-colors duration-150 ease-ledger active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
           >
-            <Database className="w-3.5 h-3.5 text-zinc-500" />
-            <span>{isSeeding ? 'Seeding...' : 'Seed MongoDB Profiles'}</span>
+            <Database className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+            <span>{isSeeding ? 'Seeding profiles' : 'Seed sample profiles'}</span>
           </button>
 
           <button
+            type="button"
             onClick={() => navigate('/apply')}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 transition shadow-xs"
+            className="h-9 px-4 inline-flex items-center gap-2 text-[13px] font-medium rounded-lg bg-accent text-white hover:bg-accent-hover transition-colors duration-150 ease-ledger active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
           >
-            <PlusCircle className="w-3.5 h-3.5" />
-            <span>New Intake</span>
+            <Plus className="w-4 h-4" strokeWidth={1.5} />
+            <span>New intake</span>
           </button>
         </div>
       </div>
 
       {errorMessage && (
-        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
-          <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+        <div className="p-4 rounded-xl bg-signal-cautionSoft border border-signal-caution/25 text-sm text-ink-primary flex items-start gap-3">
+          <AlertCircle className="w-4 h-4 text-signal-caution shrink-0 mt-0.5" strokeWidth={1.5} />
           <div className="space-y-1">
-            <div className="font-semibold">Persistence Notice: {errorMessage}</div>
-            <div className="text-[11px] text-amber-800">
-              Ephemeral in-memory storage has been removed. The backend strictly requires a live MongoDB connection.
-              Check `MONGODB_URI` in `backend/.env` or ensure your Atlas IP Whitelist allows access.
-            </div>
+            <div className="font-medium">{errorMessage}</div>
+            <p className="text-xs text-ink-secondary">
+              Verify MONGODB_URI and Atlas network access settings if the database remains unreachable.
+            </p>
           </div>
         </div>
       )}
 
-      {/* KPI Stats Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-zinc-400 font-medium">
-            <span>Evaluated Applicants</span>
-            <Database className="w-4 h-4 text-zinc-400" />
+      {/* Portfolio Ledger Strip: Numbers only + proportional tier bar */}
+      <div className="bg-ledger-surface rounded-xl border border-hairline shadow-card overflow-hidden">
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-hairline">
+          <div className="p-5 space-y-2">
+            <div className="text-xs text-ink-muted">Evaluated dossiers</div>
+            <div className="text-[28px] leading-none font-medium font-mono tabular text-ink-primary">
+              {totalApps}
+            </div>
+            <div className="text-xs text-ink-muted tabular">
+              {approvedCount} approved in ledger
+            </div>
           </div>
-          <div className="text-2xl font-black text-zinc-900 font-mono tracking-tight">
-            {totalApps}
+
+          <div className="p-5 space-y-2">
+            <div className="text-xs text-ink-muted">Mean trust score</div>
+            <div className="flex items-baseline gap-1">
+              <span className="text-[28px] leading-none font-medium font-mono tabular text-ink-primary">
+                {avgTrustScore}
+              </span>
+              <span className="text-xs font-mono text-ink-muted tabular">/100</span>
+            </div>
+            <div className="text-xs text-ink-muted">
+              Across all active files
+            </div>
           </div>
-          <span className="text-[11px] text-zinc-400">Strict MongoDB Collection</span>
+
+          <div className="p-5 space-y-2">
+            <div className="text-xs text-ink-muted">Awaiting review</div>
+            <div className="text-[28px] leading-none font-medium font-mono tabular text-signal-caution">
+              {pendingCount}
+            </div>
+            <div className="text-xs text-ink-muted tabular">
+              {totalApps > 0
+                ? `${Math.round((pendingCount / totalApps) * 100)}% of queue`
+                : 'No pending files'}
+            </div>
+          </div>
+
+          <div className="p-5 space-y-2">
+            <div className="text-xs text-ink-muted">High risk flagged</div>
+            <div className="text-[28px] leading-none font-medium font-mono tabular text-signal-risk">
+              {highRiskCount}
+            </div>
+            <div className="text-xs text-ink-muted tabular">
+              Default risk above 50%
+            </div>
+          </div>
         </div>
 
-        <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-zinc-400 font-medium">
-            <span>Portfolio Trust Score</span>
-            <TrendingUp className="w-4 h-4 text-zinc-500" />
+        {/* Proportional Tier Distribution Bar */}
+        {totalApps > 0 && (
+          <div className="px-5 py-3 bg-ledger-bg border-t border-hairline flex flex-col sm:flex-row sm:items-center gap-3">
+            <span className="text-xs text-ink-muted shrink-0">Tier mix</span>
+            <div className="flex-1 h-2 bg-ledger-subtle rounded-full overflow-hidden flex gap-px">
+              {tierCounts.EXCELLENT > 0 && (
+                <div
+                  style={{ width: `${(tierCounts.EXCELLENT / totalApps) * 100}%` }}
+                  className="bg-signal-positive h-full"
+                  title={`Prime: ${tierCounts.EXCELLENT}`}
+                />
+              )}
+              {tierCounts.GOOD > 0 && (
+                <div
+                  style={{ width: `${(tierCounts.GOOD / totalApps) * 100}%` }}
+                  className="bg-accent h-full opacity-70"
+                  title={`Good: ${tierCounts.GOOD}`}
+                />
+              )}
+              {tierCounts.FAIR > 0 && (
+                <div
+                  style={{ width: `${(tierCounts.FAIR / totalApps) * 100}%` }}
+                  className="bg-signal-caution h-full"
+                  title={`Fair: ${tierCounts.FAIR}`}
+                />
+              )}
+              {tierCounts.HIGH_RISK > 0 && (
+                <div
+                  style={{ width: `${(tierCounts.HIGH_RISK / totalApps) * 100}%` }}
+                  className="bg-signal-risk h-full"
+                  title={`High risk: ${tierCounts.HIGH_RISK}`}
+                />
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-4 text-xs text-ink-secondary font-mono tabular">
+              <span>Prime {tierCounts.EXCELLENT}</span>
+              <span>Good {tierCounts.GOOD}</span>
+              <span>Fair {tierCounts.FAIR}</span>
+              <span>High risk {tierCounts.HIGH_RISK}</span>
+            </div>
           </div>
-          <div className="text-2xl font-black text-zinc-900 font-mono tracking-tight">
-            {avgTrustScore}
-            <span className="text-xs text-zinc-400 font-normal"> / 100</span>
-          </div>
-          <span className="text-[11px] text-zinc-400">Mean algorithmic rating</span>
-        </div>
-
-        <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-zinc-400 font-medium">
-            <span>Pending Review</span>
-            <Clock className="w-4 h-4 text-amber-600" />
-          </div>
-          <div className="text-2xl font-black text-amber-600 font-mono tracking-tight">
-            {pendingCount}
-          </div>
-          <span className="text-[11px] text-zinc-400">Awaiting supervisory action</span>
-        </div>
-
-        <div className="p-5 rounded-xl bg-white border border-zinc-200 shadow-xs space-y-1">
-          <div className="flex items-center justify-between text-xs text-zinc-400 font-medium">
-            <span>High Risk Flagged</span>
-            <AlertOctagon className="w-4 h-4 text-rose-600" />
-          </div>
-          <div className="text-2xl font-black text-rose-600 font-mono tracking-tight">
-            {highRiskCount}
-          </div>
-          <span className="text-[11px] text-zinc-400">Default probability &gt; 50%</span>
-        </div>
+        )}
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="bg-white p-3.5 rounded-xl border border-zinc-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
-        <div className="relative flex-1 max-w-md">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-zinc-400" />
+      {/* Filter & Search Toolbar */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="relative flex-1 max-w-sm">
+          <Search
+            className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            strokeWidth={1.5}
+          />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by borrower name or email..."
-            className="w-full text-xs pl-8 pr-4 py-2 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+            placeholder="Search"
+            aria-label="Search borrowers"
+            className="w-full h-9 text-sm pl-9 pr-3 rounded-lg bg-ledger-surface border border-hairline text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-colors duration-150"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Status Filter */}
-          <div className="flex items-center gap-1 bg-zinc-100 p-1 rounded-lg text-xs">
-            {['ALL', 'PENDING', 'APPROVED', 'MANUAL_REVIEW', 'REJECTED'].map((st) => (
+        <div className="flex flex-wrap items-center gap-3">
+          {/* Status Tabs */}
+          <div className="inline-flex items-center p-1 rounded-lg bg-ledger-raised border border-hairline text-[13px]">
+            {statusTabs.map((tab) => (
               <button
-                key={st}
-                onClick={() => setStatusFilter(st)}
-                className={`px-2 py-1 rounded-md font-medium transition ${
-                  statusFilter === st
-                    ? 'bg-white text-zinc-900 shadow-xs'
-                    : 'text-zinc-600 hover:text-zinc-900'
+                key={tab.key}
+                type="button"
+                onClick={() => setStatusFilter(tab.key)}
+                className={`h-7 px-3 rounded-md transition-colors duration-150 ease-ledger ${
+                  statusFilter === tab.key
+                    ? 'bg-ledger-surface text-ink-primary font-medium shadow-card'
+                    : 'text-ink-secondary hover:text-ink-primary'
                 }`}
               >
-                {st === 'ALL' ? 'All' : st === 'MANUAL_REVIEW' ? 'Review' : st.charAt(0) + st.slice(1).toLowerCase()}
+                {tab.label}
               </button>
             ))}
           </div>
 
-          {/* Sort Filter */}
+          {/* Tier Select */}
+          <select
+            value={tierFilter}
+            onChange={(e) => setTierFilter(e.target.value)}
+            aria-label="Filter by credit tier"
+            className="h-9 px-3 text-[13px] rounded-lg border border-hairline bg-ledger-surface text-ink-primary focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-colors duration-150"
+          >
+            <option value="ALL">All tiers</option>
+            <option value="EXCELLENT">Prime</option>
+            <option value="GOOD">Good</option>
+            <option value="FAIR">Fair</option>
+            <option value="HIGH_RISK">High risk</option>
+          </select>
+
+          {/* Sort Select */}
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            className="text-xs py-1.5 px-2.5 rounded-lg border border-zinc-200 bg-white text-zinc-700 focus:outline-none focus:ring-1 focus:ring-zinc-900"
+            aria-label="Sort applications"
+            className="h-9 px-3 text-[13px] rounded-lg border border-hairline bg-ledger-surface text-ink-primary focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-colors duration-150"
           >
-            <option value="recent">Newest Applications</option>
-            <option value="score_desc">Highest Trust Score</option>
-            <option value="score_asc">Lowest Trust Score</option>
+            <option value="recent">Newest first</option>
+            <option value="score_desc">Highest score</option>
+            <option value="score_asc">Lowest score</option>
           </select>
         </div>
       </div>
 
-      {/* Main Applications Data Table */}
-      <div className="bg-white rounded-xl border border-zinc-200 shadow-xs overflow-hidden">
+      {/* Main Queue Table */}
+      <div className="bg-ledger-surface rounded-xl border border-hairline shadow-card overflow-hidden">
         {loading ? (
-          <div className="p-16 text-center space-y-3">
-            <div className="w-7 h-7 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin mx-auto" />
-            <p className="text-xs text-zinc-400 font-medium">Fetching portfolio from MongoDB...</p>
+          <div className="py-16 text-center space-y-3">
+            <div className="w-5 h-5 border-2 border-ink-primary/20 border-t-accent rounded-full animate-spin mx-auto" />
+            <p className="text-sm text-ink-muted">Loading underwriting dossiers</p>
           </div>
         ) : sortedApps.length === 0 ? (
-          <div className="p-14 text-center space-y-3">
-            <div className="w-10 h-10 rounded-xl bg-zinc-100 text-zinc-600 flex items-center justify-center mx-auto">
-              <Database className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-xs font-bold text-zinc-900">No Applications in Queue</h3>
-              <p className="text-xs text-zinc-500 max-w-sm mx-auto mt-0.5">
-                {searchTerm || statusFilter !== 'ALL'
-                  ? 'No records match active search parameters.'
-                  : 'Get started by executing a new borrower intake or seed profiles into MongoDB.'}
-              </p>
-            </div>
+          <div className="py-16 px-6 text-center space-y-3">
+            <p className="text-sm font-medium text-ink-primary">No dossiers in queue</p>
+            <p className="text-xs text-ink-muted max-w-sm mx-auto">
+              {searchTerm || statusFilter !== 'ALL' || tierFilter !== 'ALL'
+                ? 'Adjust the search term or filters to view matching files'
+                : 'Start a new borrower intake or seed sample profiles to populate the queue'}
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-zinc-50 border-b border-zinc-200 text-[10px] font-semibold text-zinc-500 uppercase tracking-wider">
-                  <th className="py-3 px-4">Borrower</th>
-                  <th className="py-3 px-4">Livelihood Type</th>
-                  <th className="py-3 px-4">Requested Quantum</th>
-                  <th className="py-3 px-4">AI Trust Score</th>
-                  <th className="py-3 px-4">Default Risk</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-right">Action</th>
+                <tr className="bg-ledger-bg border-b border-hairline text-xs font-medium text-ink-muted">
+                  <th className="py-3 px-4 font-medium">Dossier</th>
+                  <th className="py-3 px-4 font-medium">Borrower</th>
+                  <th className="py-3 px-4 font-medium">Livelihood</th>
+                  <th className="py-3 px-4 font-medium text-right">Principal</th>
+                  <th className="py-3 px-4 font-medium">Trust score</th>
+                  <th className="py-3 px-4 font-medium text-right">Default risk</th>
+                  <th className="py-3 px-4 font-medium">Status</th>
+                  <th className="py-3 px-4 font-medium text-right w-10">
+                    <span className="sr-only">Open</span>
+                  </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100">
+              <tbody className="divide-y divide-hairline">
                 {sortedApps.map((app) => {
                   const appId = app._id || app.id;
                   const snap = app.applicantSnapshot || {};
@@ -363,41 +388,59 @@ export default function Dashboard() {
                   const tier = ai.creditTier ?? 'FAIR';
                   const prob = ai.defaultProbability ?? 0;
 
+                  const openRecord = () => navigate(`/applications/${appId}`);
+
                   return (
                     <tr
                       key={appId}
-                      onClick={() => navigate(`/applications/${appId}`)}
-                      className="hover:bg-zinc-50 transition cursor-pointer group"
+                      tabIndex={0}
+                      onClick={openRecord}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          openRecord();
+                        }
+                      }}
+                      className="hover:bg-ledger-bg focus-visible:bg-ledger-raised focus-visible:outline-none transition-colors duration-150 ease-ledger cursor-pointer"
                     >
+                      <td className="py-3 px-4 font-mono text-xs text-ink-muted tabular whitespace-nowrap">
+                        {formatDossierId(appId)}
+                      </td>
+
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-zinc-900 group-hover:text-zinc-600 transition">
-                          {snap.fullName || 'Anonymous Applicant'}
+                        <div className="text-sm font-medium text-ink-primary leading-snug">
+                          {snap.fullName || 'Unnamed applicant'}
                         </div>
-                        <div className="text-[11px] text-zinc-400 font-mono">
+                        <div className="text-xs text-ink-muted font-mono">
                           {snap.email || snap.phone}
                         </div>
                       </td>
 
-                      <td className="py-3 px-4 text-zinc-600 capitalize">
-                        {(snap.employmentType || 'gig_worker').replace('_', ' ')}
+                      <td className="py-3 px-4 text-[13px] text-ink-secondary whitespace-nowrap">
+                        {formatLivelihood(snap.employmentType)}
                       </td>
 
-                      <td className="py-3 px-4 font-mono font-semibold text-zinc-900">
-                        ${Number(snap.requestedLoanAmount || 0).toLocaleString()}
+                      <td className="py-3 px-4 text-right font-mono text-[13px] font-medium text-ink-primary tabular whitespace-nowrap">
+                        {formatCurrency(snap.requestedLoanAmount)}
                       </td>
 
-                      <td className="py-3 px-4">{getTierBadge(tier, trustScore)}</td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <ScoreScaleBar score={trustScore} tier={tier} compact />
+                      </td>
 
-                      <td className="py-3 px-4 font-mono text-zinc-600">
+                      <td className="py-3 px-4 text-right font-mono text-[13px] text-ink-secondary tabular whitespace-nowrap">
                         {(prob * 100).toFixed(1)}%
                       </td>
 
-                      <td className="py-3 px-4">{getStatusBadge(app.status)}</td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <StatusIndicator status={app.status} />
+                      </td>
 
                       <td className="py-3 px-4 text-right">
-                        <span className="inline-flex items-center gap-1 text-zinc-900 font-semibold text-[11px] group-hover:translate-x-0.5 transition-transform">
-                          Underwrite <ChevronRight className="w-3.5 h-3.5" />
-                        </span>
+                        <ChevronRight
+                          className="w-4 h-4 text-ink-muted inline-block"
+                          strokeWidth={1.5}
+                        />
                       </td>
                     </tr>
                   );

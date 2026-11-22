@@ -5,27 +5,26 @@ import { apiUrl } from '../config/api';
 import ScoreGauge from './ScoreGauge';
 import ShapChart from './ShapChart';
 import {
+  StatusIndicator,
+  formatCurrency,
+  formatDossierId,
+  formatLivelihood,
+  formatTierLabel,
+} from './LedgerPrimitives';
+import {
   ArrowLeft,
-  CheckCircle,
-  XCircle,
+  Check,
   AlertTriangle,
-  Sparkles,
+  X,
   User,
   Phone,
   Mail,
   Briefcase,
-  DollarSign,
-  Layers,
-  Smartphone,
-  Star,
-  Clock,
-  Send,
-  Cpu,
 } from 'lucide-react';
 
 export default function ApplicationDetail({ application: initialApp, onBack }) {
   const { id } = useParams();
-  const { user, token, isOfficer } = useAuth();
+  const { token, isOfficer } = useAuth();
   const navigate = useNavigate();
 
   const [application, setApplication] = useState(initialApp || null);
@@ -37,7 +36,6 @@ export default function ApplicationDetail({ application: initialApp, onBack }) {
 
   const appId = id || initialApp?._id || initialApp?.id;
 
-  // Fetch application by ID if mounted as standalone route /applications/:id
   useEffect(() => {
     if (!initialApp && appId && token) {
       const fetchApp = async () => {
@@ -54,10 +52,10 @@ export default function ApplicationDetail({ application: initialApp, onBack }) {
             setApplication(result.data);
             setOfficerNotes(result.data.officerNotes || '');
           } else {
-            setError(result.error || 'Application not found.');
+            setError(result.error || 'Dossier not found.');
           }
         } catch (err) {
-          setError(err.message || 'Error fetching application record.');
+          setError(err.message || 'Unable to load dossier.');
         } finally {
           setLoading(false);
         }
@@ -89,12 +87,18 @@ export default function ApplicationDetail({ application: initialApp, onBack }) {
       });
       const result = await res.json();
       if (!res.ok || !result.success) {
-        throw new Error(result.error || 'Failed to update status.');
+        throw new Error(result.error || 'Unable to update status.');
       }
       setApplication(result.data);
-      setActionMessage({ type: 'success', text: `Status updated to ${newStatus}` });
+      const statusLabel = {
+        APPROVED: 'Approved',
+        MANUAL_REVIEW: 'Under review',
+        REJECTED: 'Declined',
+        PENDING: 'Pending',
+      }[newStatus] || newStatus;
+      setActionMessage({ type: 'success', text: `Dossier saved as ${statusLabel}` });
     } catch (err) {
-      setActionMessage({ type: 'error', text: err.message || 'Failed to update status' });
+      setActionMessage({ type: 'error', text: err.message || 'Unable to update status' });
     } finally {
       setIsUpdating(false);
     }
@@ -102,22 +106,23 @@ export default function ApplicationDetail({ application: initialApp, onBack }) {
 
   if (loading) {
     return (
-      <div className="p-16 text-center space-y-3">
-        <div className="w-6 h-6 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin mx-auto" />
-        <p className="text-xs text-zinc-500 font-medium">Loading underwriting file...</p>
+      <div className="py-20 text-center space-y-3">
+        <div className="w-5 h-5 border-2 border-ink-primary/20 border-t-accent rounded-full animate-spin mx-auto" />
+        <p className="text-sm text-ink-muted">Loading underwriting dossier</p>
       </div>
     );
   }
 
   if (error || !application) {
     return (
-      <div className="p-8 max-w-lg mx-auto text-center space-y-3 bg-white rounded-xl border border-zinc-200">
-        <p className="text-xs text-rose-600 font-medium">{error || 'Application file not found.'}</p>
+      <div className="p-8 max-w-md mx-auto text-center space-y-4 bg-ledger-surface rounded-xl border border-hairline shadow-card">
+        <p className="text-sm text-signal-risk">{error || 'Dossier not found'}</p>
         <button
+          type="button"
           onClick={handleBack}
-          className="text-xs font-semibold px-4 py-2 rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 transition"
+          className="h-9 px-4 text-sm font-medium rounded-lg bg-accent text-white hover:bg-accent-hover transition-colors duration-150"
         >
-          Return to Dashboard
+          Back to queue
         </button>
       </div>
     );
@@ -128,86 +133,104 @@ export default function ApplicationDetail({ application: initialApp, onBack }) {
   const creditTier = aiResults.creditTier ?? 'FAIR';
   const defaultProb = aiResults.defaultProbability ?? 0.15;
   const shapValues = aiResults.shapValues || [];
-  const reportText = aiResults.riskAssessmentReport || 'No AI Risk Assessment narrative recorded.';
-  const llmEngine = aiResults.llmModelUsed || 'Ollama Qwen 2.5 Coder';
+  const reportText = aiResults.riskAssessmentReport || 'No underwriting assessment recorded for this file.';
+  const llmEngine = aiResults.llmModelUsed || 'Google Gemini 2.5 Flash';
 
-  const getStatusBadge = (st) => {
-    switch (st) {
-      case 'APPROVED':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-            <CheckCircle className="w-3.5 h-3.5" /> Approved
-          </span>
-        );
-      case 'REJECTED':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200">
-            <XCircle className="w-3.5 h-3.5" /> Declined
-          </span>
-        );
-      case 'MANUAL_REVIEW':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-            <AlertTriangle className="w-3.5 h-3.5" /> Under Review
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200">
-            <Clock className="w-3.5 h-3.5" /> Decision Pending
-          </span>
-        );
-    }
-  };
+  const telemetryItems = [
+    {
+      label: 'Wallet activity',
+      value: metrics.wallet_transaction_frequency != null ? String(metrics.wallet_transaction_frequency) : 'N/A',
+      unit: 'txns per month',
+    },
+    {
+      label: 'Utility delinquency',
+      value: metrics.avg_utility_days_late != null ? `${Number(metrics.avg_utility_days_late).toFixed(1)}d` : 'N/A',
+      unit: 'average days late',
+    },
+    {
+      label: 'Recharge cadence',
+      value: metrics.prepaid_recharge_regularity != null ? `${Math.round(metrics.prepaid_recharge_regularity)}%` : 'N/A',
+      unit: 'monthly regularity',
+    },
+    {
+      label: 'Platform rating',
+      value: metrics.gig_platform_rating != null ? `${Number(metrics.gig_platform_rating).toFixed(2)} / 5.0` : 'N/A',
+      unit: 'verified customer score',
+    },
+    {
+      label: 'Monthly cashflow',
+      value: formatCurrency(metrics.monthly_income_estimate),
+      unit: 'estimated inflow',
+    },
+    {
+      label: 'Microloan repayment',
+      value: `${Math.round((metrics.microloan_repayment_ratio ?? 0.95) * 100)}%`,
+      unit: 'on-time fulfillment',
+    },
+  ];
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16 animate-fade-in">
-      {/* Top Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-xl border border-zinc-200 shadow-xs">
-        <div className="flex items-center gap-3">
+    <div className="space-y-6 pb-12 animate-enter">
+      {/* Dossier Header */}
+      <div className="bg-ledger-surface p-5 rounded-xl border border-hairline shadow-card flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="flex items-center gap-4">
           <button
+            type="button"
             onClick={handleBack}
-            className="p-2 rounded-lg border border-zinc-200 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-50 transition"
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-hairline text-ink-secondary hover:text-ink-primary hover:bg-ledger-raised transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
             title="Back"
+            aria-label="Back"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
           </button>
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-lg font-bold text-zinc-900 tracking-tight">
-                {applicantSnapshot.fullName || 'Applicant Details'}
-              </h2>
-              {getStatusBadge(status)}
+            <div className="flex flex-wrap items-center gap-3">
+              <h1 className="text-xl font-medium text-ink-primary leading-tight">
+                {applicantSnapshot.fullName || 'Unnamed applicant'}
+              </h1>
+              <StatusIndicator status={status} />
             </div>
-            <p className="text-xs text-zinc-400 font-mono mt-0.5">
-              File Reference: {appId}
-            </p>
+            <div className="flex items-center gap-3 text-xs text-ink-muted font-mono tabular mt-1">
+              <span>{formatDossierId(appId)}</span>
+              {application.reviewedBy && (
+                <>
+                  <span aria-hidden="true">/</span>
+                  <span className="font-sans">Reviewed by {application.reviewedBy}</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Action Controls for Loan Officer */}
+        {/* Decision Controls: 1 primary + 2 quiet secondary */}
         {isOfficer && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               disabled={isUpdating}
               onClick={() => handleUpdateStatus('APPROVED')}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-emerald-600 text-white hover:bg-emerald-700 transition shadow-xs disabled:opacity-50"
+              className="h-9 px-4 inline-flex items-center gap-2 text-[13px] font-medium rounded-lg bg-accent text-white hover:bg-accent-hover transition-colors duration-150 ease-ledger active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
             >
-              <CheckCircle className="w-3.5 h-3.5" /> Approve
+              <Check className="w-4 h-4" strokeWidth={1.5} />
+              <span>Approve</span>
             </button>
             <button
+              type="button"
               disabled={isUpdating}
               onClick={() => handleUpdateStatus('MANUAL_REVIEW')}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-amber-600 text-white hover:bg-amber-700 transition shadow-xs disabled:opacity-50"
+              className="h-9 px-3 inline-flex items-center gap-2 text-[13px] font-medium rounded-lg bg-ledger-surface border border-hairline text-ink-primary hover:bg-ledger-raised transition-colors duration-150 ease-ledger active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
             >
-              <AlertTriangle className="w-3.5 h-3.5" /> Flag Review
+              <AlertTriangle className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+              <span>Flag for review</span>
             </button>
             <button
+              type="button"
               disabled={isUpdating}
               onClick={() => handleUpdateStatus('REJECTED')}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg bg-rose-600 text-white hover:bg-rose-700 transition shadow-xs disabled:opacity-50"
+              className="h-9 px-3 inline-flex items-center gap-2 text-[13px] font-medium rounded-lg bg-ledger-surface border border-hairline text-signal-risk hover:bg-signal-riskSoft transition-colors duration-150 ease-ledger active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal-risk/30"
             >
-              <XCircle className="w-3.5 h-3.5" /> Decline
+              <X className="w-4 h-4" strokeWidth={1.5} />
+              <span>Decline</span>
             </button>
           </div>
         )}
@@ -215,187 +238,147 @@ export default function ApplicationDetail({ application: initialApp, onBack }) {
 
       {actionMessage && (
         <div
-          className={`p-3 rounded-lg text-xs font-medium border ${
+          className={`px-4 py-3 rounded-lg text-[13px] border ${
             actionMessage.type === 'success'
-              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-              : 'bg-rose-50 text-rose-800 border-rose-200'
+              ? 'bg-signal-positiveSoft text-signal-positive border-signal-positive/20'
+              : 'bg-signal-riskSoft text-signal-risk border-signal-risk/20'
           }`}
         >
           {actionMessage.text}
         </div>
       )}
 
-      {/* Grid: Left Column (4 cols), Right Column (8 cols) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* Main Content Split: 4 cols summary, 8 cols analysis */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left Column */}
         <div className="lg:col-span-4 space-y-6">
-          <ScoreGauge score={trustScore} tier={creditTier} size={190} />
+          <ScoreGauge score={trustScore} tier={creditTier} size={192} />
 
-          {/* Core Risk Metrics Card */}
-          <div className="bg-white p-5 rounded-xl border border-zinc-200 shadow-xs space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Risk Diagnostics
-            </h3>
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between items-center py-1.5 border-b border-zinc-100">
-                <span className="text-zinc-500">Default Probability:</span>
-                <span className="font-semibold text-zinc-900 font-mono">
+          {/* Risk Summary */}
+          <div className="bg-ledger-surface p-5 rounded-xl border border-hairline shadow-card space-y-4">
+            <h2 className="text-sm font-medium text-ink-primary">Risk summary</h2>
+            <dl className="divide-y divide-hairline text-[13px]">
+              <div className="flex justify-between items-center py-3 first:pt-0">
+                <dt className="text-ink-muted">Default probability</dt>
+                <dd className="font-mono font-medium tabular text-ink-primary">
                   {(defaultProb * 100).toFixed(1)}%
-                </span>
+                </dd>
               </div>
-              <div className="flex justify-between items-center py-1.5 border-b border-zinc-100">
-                <span className="text-zinc-500">Credit Band:</span>
-                <span className="font-semibold text-zinc-900">{creditTier}</span>
+              <div className="flex justify-between items-center py-3">
+                <dt className="text-ink-muted">Credit tier</dt>
+                <dd className="font-medium text-ink-primary">{formatTierLabel(creditTier)}</dd>
               </div>
-              <div className="flex justify-between items-center py-1.5 border-b border-zinc-100">
-                <span className="text-zinc-500">Requested Quantum:</span>
-                <span className="font-semibold text-zinc-900 font-mono">
-                  ${Number(applicantSnapshot.requestedLoanAmount || 0).toLocaleString()}
-                </span>
+              <div className="flex justify-between items-center py-3">
+                <dt className="text-ink-muted">Requested principal</dt>
+                <dd className="font-mono font-medium tabular text-ink-primary">
+                  {formatCurrency(applicantSnapshot.requestedLoanAmount)}
+                </dd>
               </div>
-              <div className="flex justify-between items-center py-1.5">
-                <span className="text-zinc-500">Working Purpose:</span>
-                <span className="font-medium text-zinc-800 truncate max-w-[150px]">
-                  {applicantSnapshot.loanPurpose || 'Working Capital'}
-                </span>
+              <div className="flex justify-between items-center py-3 last:pb-0 gap-4">
+                <dt className="text-ink-muted shrink-0">Loan purpose</dt>
+                <dd className="text-ink-primary text-right truncate">
+                  {applicantSnapshot.loanPurpose || 'Working capital'}
+                </dd>
               </div>
-            </div>
+            </dl>
           </div>
 
-          {/* Applicant Profile Card */}
-          <div className="bg-white p-5 rounded-xl border border-zinc-200 shadow-xs space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
-              Borrower Profile
-            </h3>
-            <div className="space-y-2.5 text-xs">
-              <div className="flex items-center gap-2.5 text-zinc-800">
-                <User className="w-4 h-4 text-zinc-400 shrink-0" />
+          {/* Borrower Profile */}
+          <div className="bg-ledger-surface p-5 rounded-xl border border-hairline shadow-card space-y-4">
+            <h2 className="text-sm font-medium text-ink-primary">Borrower profile</h2>
+            <ul className="space-y-3 text-[13px]">
+              <li className="flex items-center gap-3 text-ink-primary">
+                <User className="w-4 h-4 text-ink-muted shrink-0" strokeWidth={1.5} />
                 <span className="font-medium">{applicantSnapshot.fullName}</span>
-              </div>
-              <div className="flex items-center gap-2.5 text-zinc-600">
-                <Mail className="w-4 h-4 text-zinc-400 shrink-0" />
-                <span className="truncate">{applicantSnapshot.email}</span>
-              </div>
-              <div className="flex items-center gap-2.5 text-zinc-600">
-                <Phone className="w-4 h-4 text-zinc-400 shrink-0" />
-                <span>{applicantSnapshot.phone}</span>
-              </div>
-              <div className="flex items-center gap-2.5 text-zinc-600">
-                <Briefcase className="w-4 h-4 text-zinc-400 shrink-0" />
-                <span className="capitalize">
-                  {(applicantSnapshot.employmentType || 'gig_worker').replace('_', ' ')}
-                </span>
-              </div>
-            </div>
+              </li>
+              <li className="flex items-center gap-3 text-ink-secondary">
+                <Mail className="w-4 h-4 text-ink-muted shrink-0" strokeWidth={1.5} />
+                <span className="truncate font-mono text-xs">{applicantSnapshot.email}</span>
+              </li>
+              <li className="flex items-center gap-3 text-ink-secondary">
+                <Phone className="w-4 h-4 text-ink-muted shrink-0" strokeWidth={1.5} />
+                <span className="font-mono text-xs tabular">{applicantSnapshot.phone}</span>
+              </li>
+              <li className="flex items-center gap-3 text-ink-secondary">
+                <Briefcase className="w-4 h-4 text-ink-muted shrink-0" strokeWidth={1.5} />
+                <span>{formatLivelihood(applicantSnapshot.employmentType)}</span>
+              </li>
+            </ul>
           </div>
         </div>
 
         {/* Right Column */}
         <div className="lg:col-span-8 space-y-6">
-          {/* LLM Risk Assessment Narrative Card */}
-          <div className="bg-white p-6 rounded-xl border border-zinc-200 shadow-xs space-y-3">
-            <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-zinc-800" />
-                <h3 className="text-sm font-bold text-zinc-900">
-                  AI Underwriting & Risk Assessment Report
-                </h3>
-              </div>
-              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-mono bg-zinc-100 text-zinc-700 border border-zinc-200">
-                <Cpu className="w-3 h-3 text-zinc-600" />
+          {/* Underwriting Assessment Narrative */}
+          <section className="bg-ledger-surface p-6 rounded-xl border border-hairline shadow-card space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 pb-4 border-b border-hairline">
+              <h2 className="text-[15px] font-medium text-ink-primary">
+                Underwriting assessment
+              </h2>
+              <span className="text-xs font-mono text-ink-muted">
                 {llmEngine}
               </span>
             </div>
 
-            <div className="p-4 rounded-lg bg-zinc-50 border border-zinc-100 text-xs leading-relaxed text-zinc-800">
+            <div className="border-l-2 border-accent pl-4 text-sm leading-relaxed text-ink-primary">
               {reportText}
             </div>
-          </div>
+          </section>
 
-          {/* SHAP Feature Contribution Chart Card */}
-          <div className="bg-white p-6 rounded-xl border border-zinc-200 shadow-xs">
+          {/* SHAP Feature Contribution Chart */}
+          <section className="bg-ledger-surface p-6 rounded-xl border border-hairline shadow-card">
             <ShapChart shapData={shapValues} />
-          </div>
+          </section>
 
-          {/* Alternative Behavioral Data Grid */}
-          <div className="bg-white p-6 rounded-xl border border-zinc-200 shadow-xs space-y-3">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-              Captured Alternative Telemetry
-            </h3>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-100">
-                <span className="text-zinc-500 block text-[11px]">Wallet Activity</span>
-                <span className="text-base font-bold font-mono text-zinc-900">
-                  {metrics.wallet_transaction_frequency ?? 'N/A'}
-                </span>
-                <span className="text-[10px] text-zinc-400 block">txns / mo</span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-100">
-                <span className="text-zinc-500 block text-[11px]">Utility Delinquency</span>
-                <span className="text-base font-bold font-mono text-zinc-900">
-                  {metrics.avg_utility_days_late ?? 'N/A'}
-                </span>
-                <span className="text-[10px] text-zinc-400 block">days late on avg</span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-100">
-                <span className="text-zinc-500 block text-[11px]">Recharge Cadence</span>
-                <span className="text-base font-bold font-mono text-zinc-900">
-                  {metrics.prepaid_recharge_regularity ?? 'N/A'}%
-                </span>
-                <span className="text-[10px] text-zinc-400 block">consistency</span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-100">
-                <span className="text-zinc-500 block text-[11px]">Platform Rating</span>
-                <span className="text-base font-bold font-mono text-zinc-900">
-                  {metrics.gig_platform_rating ?? 'N/A'} ★
-                </span>
-                <span className="text-[10px] text-zinc-400 block">customer feedback</span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-100">
-                <span className="text-zinc-500 block text-[11px]">Inferred Monthly Cash</span>
-                <span className="text-base font-bold font-mono text-zinc-900">
-                  ${Number(metrics.monthly_income_estimate || 0).toLocaleString()}
-                </span>
-                <span className="text-[10px] text-zinc-400 block">cash inflows</span>
-              </div>
-
-              <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-100">
-                <span className="text-zinc-500 block text-[11px]">Micro-credit Track</span>
-                <span className="text-base font-bold font-mono text-zinc-900">
-                  {((metrics.microloan_repayment_ratio ?? 0.95) * 100).toFixed(0)}%
-                </span>
-                <span className="text-[10px] text-zinc-400 block">on-time fulfillment</span>
-              </div>
+          {/* Alternative Telemetry Ledger */}
+          <section className="bg-ledger-surface p-6 rounded-xl border border-hairline shadow-card space-y-4">
+            <h2 className="text-[15px] font-medium text-ink-primary">
+              Alternative telemetry
+            </h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              {telemetryItems.map((item) => (
+                <div
+                  key={item.label}
+                  className="p-4 rounded-lg bg-ledger-bg border border-hairline space-y-1"
+                >
+                  <div className="text-xs text-ink-muted">{item.label}</div>
+                  <div className="text-base font-mono font-medium tabular text-ink-primary">
+                    {item.value}
+                  </div>
+                  <div className="text-xs text-ink-muted">{item.unit}</div>
+                </div>
+              ))}
             </div>
-          </div>
+          </section>
 
-          {/* Underwriter Notes Section (Visible to Officers) */}
+          {/* Officer Notes */}
           {isOfficer && (
-            <div className="bg-white p-6 rounded-xl border border-zinc-200 shadow-xs space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
-                Underwriter Audit Notes
-              </h3>
+            <section className="bg-ledger-surface p-6 rounded-xl border border-hairline shadow-card space-y-4">
+              <label
+                htmlFor="officer-notes"
+                className="block text-[15px] font-medium text-ink-primary"
+              >
+                Underwriter notes
+              </label>
               <textarea
+                id="officer-notes"
                 rows={3}
                 value={officerNotes}
                 onChange={(e) => setOfficerNotes(e.target.value)}
-                placeholder="Add supervisory verification notes, guarantor requirements, or disbursement conditions..."
-                className="w-full text-xs p-3 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                placeholder="Notes for file"
+                className="w-full text-sm p-3 rounded-lg border border-hairline bg-ledger-surface text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-colors duration-150"
               />
               <div className="flex justify-end">
                 <button
+                  type="button"
                   disabled={isUpdating}
                   onClick={() => handleUpdateStatus(status)}
-                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 transition disabled:opacity-50"
+                  className="h-9 px-4 text-[13px] font-medium rounded-lg bg-ledger-surface border border-hairline text-ink-primary hover:bg-ledger-raised transition-colors duration-150 active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
                 >
-                  <Send className="w-3.5 h-3.5" /> Save Underwriter Notes
+                  Save notes
                 </button>
               </div>
-            </div>
+            </section>
           )}
         </div>
       </div>

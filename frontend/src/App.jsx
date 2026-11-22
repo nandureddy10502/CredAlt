@@ -9,19 +9,20 @@ import ModelSpec from './components/ModelSpec';
 import Login from './pages/Login';
 import ApplicantPortal from './pages/ApplicantPortal';
 
-/**
- * Guard for authenticated users
- */
+function LoadingScreen() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-ledger-bg">
+      <div className="w-5 h-5 border-2 border-ink-primary/20 border-t-accent rounded-full animate-spin" />
+    </div>
+  );
+}
+
 function ProtectedRoute({ children, allowedRoles }) {
   const { user, isAuthenticated, loading } = useAuth();
   const location = useLocation();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50">
-        <div className="w-6 h-6 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   if (!isAuthenticated) {
@@ -29,25 +30,17 @@ function ProtectedRoute({ children, allowedRoles }) {
   }
 
   if (allowedRoles && !allowedRoles.includes(user?.role)) {
-    // If not allowed, redirect to appropriate home
     return <Navigate to={user?.role === 'loan_officer' ? '/dashboard' : '/portal'} replace />;
   }
 
   return children;
 }
 
-/**
- * Smart Root Redirector
- */
 function RootRedirect() {
   const { user, isAuthenticated, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-zinc-50">
-        <div className="w-6 h-6 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   if (!isAuthenticated) {
@@ -57,28 +50,25 @@ function RootRedirect() {
   return <Navigate to={user?.role === 'loan_officer' ? '/dashboard' : '/portal'} replace />;
 }
 
-/**
- * Primary Layout with Header and Footer
- */
 function AppLayout({ children }) {
   return (
-    <div className="min-h-screen bg-zinc-50 text-zinc-900 flex flex-col font-sans selection:bg-zinc-800 selection:text-white">
+    <div className="min-h-screen bg-ledger-bg text-ink-primary flex flex-col font-sans">
       <Navbar />
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <main className="flex-1 max-w-[1440px] w-full mx-auto px-6 lg:px-8 py-8">
         {children}
       </main>
-      <footer className="border-t border-zinc-200 bg-white py-5 mt-auto">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400">
-          <div className="flex items-center gap-1.5 font-medium text-zinc-600">
-            <span className="font-bold text-zinc-900">CredAlt</span>
-            <span>• Alternative Credit Underwriting Engine</span>
+      <footer className="border-t border-hairline bg-ledger-surface py-4 mt-auto">
+        <div className="max-w-[1440px] mx-auto px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-ink-muted">
+          <div className="flex items-center gap-2">
+            <span className="font-medium text-ink-primary">CredAlt</span>
+            <span>Alternative credit underwriting</span>
           </div>
-          <div className="flex items-center gap-3 text-[11px]">
+          <div className="flex items-center gap-3 font-mono tabular">
             <span>XGBoost + SHAP</span>
-            <span>•</span>
-            <span>Ollama CUDA</span>
-            <span>•</span>
-            <span>Strict Persistence</span>
+            <span aria-hidden="true">/</span>
+            <span>Gemini 2.5 Flash</span>
+            <span aria-hidden="true">/</span>
+            <span>MongoDB</span>
           </div>
         </div>
       </footer>
@@ -91,14 +81,11 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <Routes>
-          {/* Public Auth Routes */}
           <Route path="/login" element={<Login initialMode="login" />} />
           <Route path="/register" element={<Login initialMode="register" />} />
 
-          {/* Root Smart Redirect */}
           <Route path="/" element={<RootRedirect />} />
 
-          {/* Protected Routes for Loan Officers */}
           <Route
             path="/dashboard"
             element={
@@ -121,7 +108,6 @@ export default function App() {
             }
           />
 
-          {/* Protected Routes for Applicants */}
           <Route
             path="/portal"
             element={
@@ -133,7 +119,6 @@ export default function App() {
             }
           />
 
-          {/* Protected Common Routes */}
           <Route
             path="/apply"
             element={
@@ -154,7 +139,6 @@ export default function App() {
             }
           />
 
-          {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AuthProvider>

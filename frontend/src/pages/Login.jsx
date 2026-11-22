@@ -1,17 +1,22 @@
 import React, { useState } from 'react';
-import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { BrandMark, ScoreScaleBar } from '../components/LedgerPrimitives';
 import {
-  Layers,
-  Shield,
   User,
   Lock,
   Mail,
   ArrowRight,
   AlertCircle,
   Briefcase,
-  CheckCircle2,
 } from 'lucide-react';
+
+const SAMPLE_SHAP_ROWS = [
+  { label: 'Digital wallet activity', value: '54 txns/mo', impact: 14.2, pct: 76, positive: true },
+  { label: 'Utility payment history', value: '1.5 days avg', impact: 9.6, pct: 54, positive: true },
+  { label: 'Mobile recharge cadence', value: '91% regular', impact: 6.4, pct: 38, positive: true },
+  { label: 'Seasonal cash variance', value: '$1,640/mo', impact: -2.8, pct: 20, positive: false },
+];
 
 export default function Login({ initialMode = 'login' }) {
   const [isRegister, setIsRegister] = useState(initialMode === 'register');
@@ -35,7 +40,7 @@ export default function Login({ initialMode = 'login' }) {
 
     try {
       if (isRegister) {
-        if (!name.trim()) throw new Error('Full name is required.');
+        if (!name.trim()) throw new Error('Full name is required');
         const user = await register(name, email, password, role);
         navigate(user.role === 'loan_officer' ? '/dashboard' : '/portal');
       } else {
@@ -44,13 +49,12 @@ export default function Login({ initialMode = 'login' }) {
         navigate(destination);
       }
     } catch (err) {
-      setErrorMessage(err.message || 'Authentication failed. Please verify credentials.');
+      setErrorMessage(err.message || 'Authentication failed. Check your credentials and try again.');
     } finally {
       setSubmitting(false);
     }
   };
 
-  // 1-Click Quick Demo Login Handlers
   const handleDemoLogin = async (demoEmail, demoPassword) => {
     setEmail(demoEmail);
     setPassword(demoPassword);
@@ -64,7 +68,7 @@ export default function Login({ initialMode = 'login' }) {
     } catch (err) {
       setErrorMessage(
         err.message.includes('503') || err.message.includes('Database Service Unavailable')
-          ? 'MongoDB is currently offline. To connect live, whitelist your IP in Atlas or start local MongoDB.'
+          ? 'MongoDB is currently offline. Check Atlas network access or local database status.'
           : err.message
       );
     } finally {
@@ -73,42 +77,43 @@ export default function Login({ initialMode = 'login' }) {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 selection:bg-zinc-800 selection:text-white">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        {/* Brand Header */}
-        <div className="flex items-center justify-center gap-2.5 mb-2">
-          <div className="w-8 h-8 rounded-lg bg-zinc-900 flex items-center justify-center text-white shadow-xs">
-            <Layers className="w-4 h-4" />
-          </div>
-          <span className="text-xl font-bold tracking-tight text-zinc-900">
+    <div className="min-h-screen bg-ledger-bg text-ink-primary grid grid-cols-1 lg:grid-cols-12">
+      {/* Left Column: Quiet Authentication Form */}
+      <div className="lg:col-span-5 bg-ledger-surface border-b lg:border-b-0 lg:border-r border-hairline flex flex-col justify-between px-6 py-8 sm:px-12 lg:px-14">
+        <div className="flex items-center gap-2">
+          <BrandMark className="w-5 h-5 text-accent" />
+          <span className="text-base font-semibold leading-none text-ink-primary">
             CredAlt
           </span>
-          <span className="text-[11px] font-medium px-2 py-0.5 rounded border border-zinc-200 bg-white text-zinc-600">
-            v2.0 Hardened
-          </span>
         </div>
-        <h2 className="text-center text-sm text-zinc-500 font-normal">
-          Alternative Credit Intelligence & Autonomous Underwriting
-        </h2>
-      </div>
 
-      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="bg-white py-8 px-6 shadow-sm border border-zinc-200 sm:rounded-xl sm:px-10 space-y-6">
-          {/* Auth Tab Switcher */}
-          <div className="flex rounded-lg bg-zinc-100 p-1 text-xs font-medium">
+        <div className="w-full max-w-sm mx-auto my-12 space-y-6">
+          <div className="space-y-2">
+            <h1 className="text-2xl font-medium text-ink-primary leading-tight">
+              {isRegister ? 'Create your account' : 'Sign in to CredAlt'}
+            </h1>
+            <p className="text-sm text-ink-secondary">
+              {isRegister
+                ? 'Register as a borrower or loan officer to access underwriting records'
+                : 'Access the underwriting queue or review your credit applications'}
+            </p>
+          </div>
+
+          {/* Mode Switcher */}
+          <div className="grid grid-cols-2 p-1 rounded-lg bg-ledger-raised border border-hairline text-[13px]">
             <button
               type="button"
               onClick={() => {
                 setIsRegister(false);
                 setErrorMessage(null);
               }}
-              className={`flex-1 py-1.5 rounded-md transition ${
+              className={`h-8 rounded-md transition-colors duration-150 ease-ledger ${
                 !isRegister
-                  ? 'bg-white text-zinc-900 shadow-xs'
-                  : 'text-zinc-600 hover:text-zinc-900'
+                  ? 'bg-ledger-surface text-ink-primary font-medium shadow-card'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
-              Sign In
+              Sign in
             </button>
             <button
               type="button"
@@ -116,112 +121,118 @@ export default function Login({ initialMode = 'login' }) {
                 setIsRegister(true);
                 setErrorMessage(null);
               }}
-              className={`flex-1 py-1.5 rounded-md transition ${
+              className={`h-8 rounded-md transition-colors duration-150 ease-ledger ${
                 isRegister
-                  ? 'bg-white text-zinc-900 shadow-xs'
-                  : 'text-zinc-600 hover:text-zinc-900'
+                  ? 'bg-ledger-surface text-ink-primary font-medium shadow-card'
+                  : 'text-ink-secondary hover:text-ink-primary'
               }`}
             >
-              Create Account
+              Create account
             </button>
           </div>
 
           {(errorMessage || authError) && (
-            <div className="p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <div className="leading-relaxed">
-                {errorMessage || authError}
-              </div>
+            <div className="p-3 rounded-lg bg-signal-riskSoft border border-signal-risk/20 text-[13px] text-signal-risk flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" strokeWidth={1.5} />
+              <div className="leading-snug">{errorMessage || authError}</div>
             </div>
           )}
 
-          {/* Form */}
           <form onSubmit={handleSubmit} className="space-y-4">
             {isRegister && (
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1">
-                  Full Name
+              <div className="space-y-2">
+                <label className="block text-[13px] font-medium text-ink-primary">
+                  Full name
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                  <User
+                    className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    strokeWidth={1.5}
+                  />
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g., Sarah Jenkins"
-                    className="w-full text-xs pl-9 pr-3 py-2 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                    placeholder="Sarah Jenkins"
+                    className="w-full h-10 text-sm pl-9 pr-3 rounded-lg border border-hairline bg-ledger-surface text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-colors duration-150"
                   />
                 </div>
               </div>
             )}
 
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1">
-                Email Address
+            <div className="space-y-2">
+              <label className="block text-[13px] font-medium text-ink-primary">
+                Email
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                <Mail
+                  className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  strokeWidth={1.5}
+                />
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@organization.com"
-                  className="w-full text-xs pl-9 pr-3 py-2 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                  className="w-full h-10 text-sm pl-9 pr-3 rounded-lg border border-hairline bg-ledger-surface text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-colors duration-150"
                 />
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-zinc-700 mb-1">
+            <div className="space-y-2">
+              <label className="block text-[13px] font-medium text-ink-primary">
                 Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-zinc-400 absolute left-3 top-2.5" />
+                <Lock
+                  className="w-4 h-4 text-ink-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  strokeWidth={1.5}
+                />
                 <input
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
-                  className="w-full text-xs pl-9 pr-3 py-2 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                  placeholder="Enter password"
+                  className="w-full h-10 text-sm pl-9 pr-3 rounded-lg border border-hairline bg-ledger-surface text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-colors duration-150"
                 />
               </div>
             </div>
 
             {isRegister && (
-              <div>
-                <label className="block text-xs font-medium text-zinc-700 mb-1">
-                  Account Role
+              <div className="space-y-2">
+                <label className="block text-[13px] font-medium text-ink-primary">
+                  Account role
                 </label>
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="grid grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setRole('applicant')}
-                    className={`p-2.5 rounded-lg border text-left transition ${
+                    className={`p-3 rounded-lg border text-left transition-colors duration-150 ${
                       role === 'applicant'
-                        ? 'border-zinc-900 bg-zinc-50 font-semibold text-zinc-900'
-                        : 'border-zinc-200 text-zinc-600 hover:border-zinc-300'
+                        ? 'border-accent bg-accent-soft text-ink-primary'
+                        : 'border-hairline bg-ledger-surface text-ink-secondary hover:bg-ledger-bg'
                     }`}
                   >
-                    <User className="w-3.5 h-3.5 mb-1 text-zinc-700" />
-                    <div>Applicant</div>
-                    <div className="text-[10px] text-zinc-400 font-normal">Borrower Portal</div>
+                    <User className="w-4 h-4 mb-2 text-ink-muted" strokeWidth={1.5} />
+                    <div className="text-[13px] font-medium text-ink-primary">Applicant</div>
+                    <div className="text-xs text-ink-muted mt-0.5">Borrower portal</div>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setRole('loan_officer')}
-                    className={`p-2.5 rounded-lg border text-left transition ${
+                    className={`p-3 rounded-lg border text-left transition-colors duration-150 ${
                       role === 'loan_officer'
-                        ? 'border-zinc-900 bg-zinc-50 font-semibold text-zinc-900'
-                        : 'border-zinc-200 text-zinc-600 hover:border-zinc-300'
+                        ? 'border-accent bg-accent-soft text-ink-primary'
+                        : 'border-hairline bg-ledger-surface text-ink-secondary hover:bg-ledger-bg'
                     }`}
                   >
-                    <Briefcase className="w-3.5 h-3.5 mb-1 text-zinc-700" />
-                    <div>Loan Officer</div>
-                    <div className="text-[10px] text-zinc-400 font-normal">Underwriter Console</div>
+                    <Briefcase className="w-4 h-4 mb-2 text-ink-muted" strokeWidth={1.5} />
+                    <div className="text-[13px] font-medium text-ink-primary">Loan officer</div>
+                    <div className="text-xs text-ink-muted mt-0.5">Underwriting queue</div>
                   </button>
                 </div>
               </div>
@@ -230,51 +241,154 @@ export default function Login({ initialMode = 'login' }) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full mt-2 flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-lg bg-zinc-900 text-white text-xs font-semibold hover:bg-zinc-800 transition disabled:opacity-50 shadow-xs"
+              className="w-full h-10 mt-2 inline-flex items-center justify-center gap-2 px-4 rounded-lg bg-accent text-white text-sm font-medium hover:bg-accent-hover transition-colors duration-150 ease-ledger active:scale-[0.98] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
             >
               {submitting ? (
                 <>
-                  <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Authenticating...</span>
+                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  <span>Signing in</span>
                 </>
               ) : (
                 <>
-                  <span>{isRegister ? 'Create Account' : 'Sign In'}</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>{isRegister ? 'Create account' : 'Sign in'}</span>
+                  <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
                 </>
               )}
             </button>
           </form>
 
-          {/* Quick 1-Click Demo Credentials */}
-          <div className="pt-4 border-t border-zinc-100 space-y-2.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block text-center">
-              1-Click Demo Credentials
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          {/* Demo Accounts */}
+          <div className="pt-6 border-t border-hairline space-y-3">
+            <div className="text-xs text-ink-muted">Demo accounts</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => handleDemoLogin('officer@credalt.io', 'Password123!')}
-                className="p-2.5 rounded-lg border border-zinc-200 hover:border-zinc-900 text-left transition bg-zinc-50/50 hover:bg-white text-xs group"
+                className="p-3 rounded-lg border border-hairline bg-ledger-bg hover:bg-ledger-raised text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
               >
-                <div className="font-semibold text-zinc-900 flex items-center justify-between">
-                  <span>Loan Officer</span>
-                  <span className="text-[10px] text-zinc-400 font-mono">Demo</span>
+                <div className="text-[13px] font-medium text-ink-primary">Loan officer</div>
+                <div className="text-xs text-ink-muted font-mono truncate mt-0.5">
+                  officer@credalt.io
                 </div>
-                <div className="text-[11px] text-zinc-500 font-mono truncate">officer@credalt.io</div>
               </button>
 
               <button
                 type="button"
                 onClick={() => handleDemoLogin('borrower@credalt.io', 'Password123!')}
-                className="p-2.5 rounded-lg border border-zinc-200 hover:border-zinc-900 text-left transition bg-zinc-50/50 hover:bg-white text-xs group"
+                className="p-3 rounded-lg border border-hairline bg-ledger-bg hover:bg-ledger-raised text-left transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
               >
-                <div className="font-semibold text-zinc-900 flex items-center justify-between">
-                  <span>Borrower / Applicant</span>
-                  <span className="text-[10px] text-zinc-400 font-mono">Demo</span>
+                <div className="text-[13px] font-medium text-ink-primary">Applicant</div>
+                <div className="text-xs text-ink-muted font-mono truncate mt-0.5">
+                  borrower@credalt.io
                 </div>
-                <div className="text-[11px] text-zinc-500 font-mono truncate">borrower@credalt.io</div>
               </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="text-xs text-ink-muted">
+          Alternative credit scoring for informal-economy borrowers
+        </div>
+      </div>
+
+      {/* Right Column: Product Dossier Preview Moment */}
+      <div className="hidden lg:flex lg:col-span-7 bg-ledger-raised flex-col justify-center px-14 xl:px-20 py-12">
+        <div className="max-w-xl space-y-8 animate-enter">
+          <div className="space-y-3">
+            <h2 className="text-[32px] leading-[1.15] font-medium text-ink-primary tracking-[-0.02em]">
+              Underwrite borrowers without formal credit bureaus
+            </h2>
+            <p className="text-[15px] leading-relaxed text-ink-secondary max-w-lg">
+              CredAlt evaluates repayment capacity from mobile wallet velocity, utility bill consistency, and gig platform ratings, paired with local SHAP attribution and plain-English credit memos.
+            </p>
+          </div>
+
+          {/* Sample Underwriting Dossier Card */}
+          <div className="bg-ledger-surface rounded-xl border border-hairline shadow-card overflow-hidden">
+            {/* Dossier Header */}
+            <div className="px-6 py-4 border-b border-hairline flex items-center justify-between">
+              <div>
+                <div className="text-sm font-medium text-ink-primary">Amina Khatun</div>
+                <div className="text-xs text-ink-muted mt-0.5">
+                  Street market merchant · $1,200 working capital
+                </div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-mono text-ink-muted tabular">CR-48291A</div>
+                <div className="inline-flex items-center gap-2 text-xs text-signal-positive mt-0.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-signal-positive" />
+                  <span>Approved</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Score & Calibrated Scale */}
+            <div className="p-6 space-y-6">
+              <div className="flex items-end justify-between gap-6">
+                <div>
+                  <div className="text-xs text-ink-muted">Trust score</div>
+                  <div className="flex items-baseline gap-2 mt-1">
+                    <span className="text-[32px] leading-none font-medium font-mono tabular text-ink-primary">
+                      86
+                    </span>
+                    <span className="text-xs font-mono text-ink-muted tabular">/100</span>
+                    <span className="text-xs font-medium text-signal-positive ml-2">Prime</span>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xs text-ink-muted">Default probability</div>
+                  <div className="text-sm font-mono font-medium tabular text-ink-primary mt-1">
+                    2.4%
+                  </div>
+                </div>
+              </div>
+
+              <ScoreScaleBar score={86} tier="EXCELLENT" />
+
+              {/* SHAP Attribution Mini-Ledger */}
+              <div className="pt-4 border-t border-hairline space-y-3">
+                <div className="flex items-center justify-between text-xs text-ink-muted">
+                  <span>Top SHAP drivers</span>
+                  <span>Point shift</span>
+                </div>
+                <div className="space-y-3">
+                  {SAMPLE_SHAP_ROWS.map((row) => (
+                    <div
+                      key={row.label}
+                      className="grid grid-cols-12 items-center gap-3 text-[13px]"
+                    >
+                      <div className="col-span-5 text-ink-primary truncate">{row.label}</div>
+                      <div className="col-span-3 font-mono text-xs text-ink-muted tabular text-right">
+                        {row.value}
+                      </div>
+                      <div className="col-span-2">
+                        <div className="w-full h-1.5 bg-ledger-raised rounded-full overflow-hidden">
+                          <div
+                            className="h-full rounded-full"
+                            style={{
+                              width: `${row.pct}%`,
+                              backgroundColor: row.positive ? '#15803d' : '#b91c1c',
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <div
+                        className={`col-span-2 font-mono text-xs tabular text-right font-medium ${
+                          row.positive ? 'text-signal-positive' : 'text-signal-risk'
+                        }`}
+                      >
+                        {row.positive ? '+' : ''}
+                        {row.impact.toFixed(1)}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Risk Memo Excerpt */}
+              <div className="p-4 rounded-lg bg-ledger-bg border border-hairline text-[13px] leading-relaxed text-ink-secondary">
+                Consistent daily merchant wallet settlements and near-zero utility delinquency outweigh mild seasonal cashflow variance. Recommended for standard micro-lending approval.
+              </div>
             </div>
           </div>
         </div>
@@ -282,4 +396,3 @@ export default function Login({ initialMode = 'login' }) {
     </div>
   );
 }
-

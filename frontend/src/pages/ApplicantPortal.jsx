@@ -5,20 +5,11 @@ import { apiUrl } from '../config/api';
 import ScoreGauge from '../components/ScoreGauge';
 import ShapChart from '../components/ShapChart';
 import {
-  FileText,
-  PlusCircle,
-  Clock,
-  CheckCircle,
-  XCircle,
-  AlertTriangle,
-  Sparkles,
-  DollarSign,
-  Calendar,
-  Layers,
-  ArrowRight,
-  ShieldCheck,
-  ChevronRight,
-} from 'lucide-react';
+  StatusIndicator,
+  formatCurrency,
+  formatDossierId,
+} from '../components/LedgerPrimitives';
+import { Plus, AlertCircle } from 'lucide-react';
 
 export default function ApplicantPortal() {
   const { user, token } = useAuth();
@@ -44,10 +35,10 @@ export default function ApplicantPortal() {
             setSelectedApp(data.data[0]);
           }
         } else {
-          setError(data.error || 'Failed to fetch your applications.');
+          setError(data.error || 'Unable to load your applications.');
         }
       } catch (err) {
-        setError(err.message || 'Error communicating with backend.');
+        setError(err.message || 'Unable to reach the backend service.');
       } finally {
         setLoading(false);
       }
@@ -58,212 +49,182 @@ export default function ApplicantPortal() {
     }
   }, [token]);
 
-  const getStatusBadge = (st) => {
-    switch (st) {
-      case 'APPROVED':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-            <CheckCircle className="w-3.5 h-3.5" /> Approved
-          </span>
-        );
-      case 'REJECTED':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200">
-            <XCircle className="w-3.5 h-3.5" /> Declined
-          </span>
-        );
-      case 'MANUAL_REVIEW':
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
-            <AlertTriangle className="w-3.5 h-3.5" /> Under Review
-          </span>
-        );
-      default:
-        return (
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-zinc-100 text-zinc-700 border border-zinc-200">
-            <Clock className="w-3.5 h-3.5" /> Decision Pending
-          </span>
-        );
-    }
-  };
-
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16 animate-fade-in">
-      {/* Header Banner */}
-      <div className="bg-white p-6 rounded-xl border border-zinc-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6 pb-12 animate-enter">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold text-zinc-900 tracking-tight">
-              Borrower Underwriting Portal
-            </h1>
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 border border-zinc-200">
-              Applicant View
-            </span>
-          </div>
-          <p className="text-xs text-zinc-500 mt-1">
-            Welcome back, <span className="font-semibold text-zinc-800">{user?.name}</span>.
-            Review your alternative credit ratings and underwriting decisions below.
+          <h1 className="text-2xl font-medium text-ink-primary leading-tight">
+            Credit portal
+          </h1>
+          <p className="text-sm text-ink-secondary mt-1">
+            {user?.name} · Submitted applications and underwriting decisions
           </p>
         </div>
 
         <Link
           to="/apply"
-          className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 transition shadow-xs self-start sm:self-auto"
+          className="h-9 px-4 inline-flex items-center gap-2 text-[13px] font-medium rounded-lg bg-accent text-white hover:bg-accent-hover transition-colors duration-150 ease-ledger active:scale-[0.98] self-start sm:self-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
         >
-          <PlusCircle className="w-4 h-4" />
-          <span>New Credit Application</span>
+          <Plus className="w-4 h-4" strokeWidth={1.5} />
+          <span>New application</span>
         </Link>
       </div>
 
       {error && (
-        <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
-          <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-          <div>
-            <div className="font-semibold mb-0.5">Database Notice:</div>
-            <div>{error}</div>
-          </div>
+        <div className="p-4 rounded-xl bg-signal-cautionSoft border border-signal-caution/25 text-sm text-ink-primary flex items-start gap-3">
+          <AlertCircle className="w-4 h-4 text-signal-caution shrink-0 mt-0.5" strokeWidth={1.5} />
+          <div>{error}</div>
         </div>
       )}
 
       {loading ? (
-        <div className="p-16 text-center space-y-3 bg-white rounded-xl border border-zinc-200">
-          <div className="w-7 h-7 border-2 border-zinc-900 border-t-transparent rounded-full animate-spin mx-auto" />
-          <p className="text-xs text-zinc-500 font-medium">Loading your credit files...</p>
+        <div className="py-20 text-center space-y-3 bg-ledger-surface rounded-xl border border-hairline shadow-card">
+          <div className="w-5 h-5 border-2 border-ink-primary/20 border-t-accent rounded-full animate-spin mx-auto" />
+          <p className="text-sm text-ink-muted">Loading your dossiers</p>
         </div>
       ) : applications.length === 0 ? (
-        <div className="p-12 text-center space-y-4 bg-white rounded-xl border border-zinc-200 shadow-xs">
-          <div className="w-12 h-12 rounded-xl bg-zinc-100 text-zinc-600 flex items-center justify-center mx-auto">
-            <FileText className="w-6 h-6" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-zinc-900">No Applications on Record</h3>
-            <p className="text-xs text-zinc-500 max-w-sm mx-auto mt-1">
-              You haven't submitted an alternative credit application yet. Apply in minutes using your digital wallet, utility, and gig-work traces.
+        <div className="py-16 px-6 text-center space-y-4 bg-ledger-surface rounded-xl border border-hairline shadow-card">
+          <div className="space-y-1">
+            <h2 className="text-base font-medium text-ink-primary">No applications on record</h2>
+            <p className="text-sm text-ink-secondary max-w-md mx-auto">
+              Submit an application using your digital wallet, utility, and gig platform history to receive a trust score.
             </p>
           </div>
           <Link
             to="/apply"
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 transition shadow-xs"
+            className="h-9 px-4 inline-flex items-center gap-2 text-[13px] font-medium rounded-lg bg-accent text-white hover:bg-accent-hover transition-colors duration-150"
           >
-            <PlusCircle className="w-4 h-4" /> Start Application
+            <Plus className="w-4 h-4" strokeWidth={1.5} />
+            <span>Start application</span>
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {/* Applications Sidebar (4 cols) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Applications List (4 cols) */}
           <div className="lg:col-span-4 space-y-3">
-            <div className="text-xs font-semibold uppercase tracking-wider text-zinc-400 px-1">
-              Your Applications ({applications.length})
+            <div className="flex items-center justify-between px-1">
+              <h2 className="text-sm font-medium text-ink-primary">Applications</h2>
+              <span className="text-xs font-mono text-ink-muted tabular">
+                {applications.length}
+              </span>
             </div>
             <div className="space-y-2">
               {applications.map((app) => {
                 const appId = app._id || app.id;
-                const isSelected = selectedApp && (selectedApp._id === appId || selectedApp.id === appId);
+                const isSelected =
+                  selectedApp && (selectedApp._id === appId || selectedApp.id === appId);
                 const score = app.aiResults?.trustScore ?? 0;
-                const tier = app.aiResults?.creditTier ?? 'FAIR';
 
                 return (
-                  <div
+                  <button
                     key={appId}
+                    type="button"
                     onClick={() => setSelectedApp(app)}
-                    className={`p-4 rounded-xl border transition cursor-pointer text-xs ${
+                    className={`w-full text-left p-4 rounded-xl border transition-colors duration-150 ease-ledger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 ${
                       isSelected
-                        ? 'border-zinc-900 bg-white shadow-xs'
-                        : 'border-zinc-200 bg-white/70 hover:bg-white hover:border-zinc-300'
+                        ? 'border-accent bg-ledger-surface shadow-card'
+                        : 'border-hairline bg-ledger-surface/70 hover:bg-ledger-surface'
                     }`}
                   >
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="font-mono text-zinc-400 text-[11px]">
-                        ID: {appId.slice(-6)}
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <span className="font-mono text-xs text-ink-muted tabular">
+                        {formatDossierId(appId)}
                       </span>
-                      {getStatusBadge(app.status)}
+                      <StatusIndicator status={app.status} />
                     </div>
-                    <div className="font-semibold text-zinc-900 text-sm mb-1">
-                      ${Number(app.applicantSnapshot?.requestedLoanAmount || 0).toLocaleString()}
+                    <div className="text-base font-mono font-medium tabular text-ink-primary">
+                      {formatCurrency(app.applicantSnapshot?.requestedLoanAmount)}
                     </div>
-                    <div className="flex items-center justify-between text-zinc-500 text-[11px]">
-                      <span>{app.applicantSnapshot?.loanPurpose || 'Working Capital'}</span>
-                      <span className="font-semibold text-zinc-800">Score: {score}/100</span>
+                    <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary mt-2">
+                      <span className="truncate">
+                        {app.applicantSnapshot?.loanPurpose || 'Working capital'}
+                      </span>
+                      <span className="font-mono tabular text-ink-primary shrink-0">
+                        {score}/100
+                      </span>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
           </div>
 
-          {/* Selected Application Details (8 cols) */}
+          {/* Selected Application Detail (8 cols) */}
           {selectedApp && (
             <div className="lg:col-span-8 space-y-6">
-              {/* Score Gauge & Quick Metrics */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <ScoreGauge
                   score={selectedApp.aiResults?.trustScore ?? 0}
                   tier={selectedApp.aiResults?.creditTier ?? 'FAIR'}
-                  size={190}
+                  size={192}
                 />
 
-                <div className="bg-white p-5 rounded-xl border border-zinc-200 shadow-xs flex flex-col justify-between space-y-3 text-xs">
-                  <div>
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 block mb-2">
-                      Application Overview
-                    </span>
-                    <div className="space-y-2">
-                      <div className="flex justify-between py-1 border-b border-zinc-100">
-                        <span className="text-zinc-500">Status:</span>
-                        <span>{getStatusBadge(selectedApp.status)}</span>
+                <div className="bg-ledger-surface p-6 rounded-xl border border-hairline shadow-card flex flex-col justify-between space-y-4">
+                  <div className="space-y-4">
+                    <h2 className="text-[15px] font-medium text-ink-primary">
+                      Application summary
+                    </h2>
+                    <dl className="divide-y divide-hairline text-[13px]">
+                      <div className="flex justify-between items-center py-3 first:pt-0">
+                        <dt className="text-ink-muted">Status</dt>
+                        <dd>
+                          <StatusIndicator status={selectedApp.status} />
+                        </dd>
                       </div>
-                      <div className="flex justify-between py-1 border-b border-zinc-100">
-                        <span className="text-zinc-500">Requested Principal:</span>
-                        <span className="font-semibold font-mono text-zinc-900">
-                          ${Number(selectedApp.applicantSnapshot?.requestedLoanAmount || 0).toLocaleString()}
-                        </span>
+                      <div className="flex justify-between items-center py-3">
+                        <dt className="text-ink-muted">Requested principal</dt>
+                        <dd className="font-mono font-medium tabular text-ink-primary">
+                          {formatCurrency(selectedApp.applicantSnapshot?.requestedLoanAmount)}
+                        </dd>
                       </div>
-                      <div className="flex justify-between py-1 border-b border-zinc-100">
-                        <span className="text-zinc-500">Default Probability:</span>
-                        <span className="font-mono text-zinc-800">
+                      <div className="flex justify-between items-center py-3">
+                        <dt className="text-ink-muted">Default probability</dt>
+                        <dd className="font-mono tabular text-ink-primary">
                           {((selectedApp.aiResults?.defaultProbability ?? 0) * 100).toFixed(1)}%
-                        </span>
+                        </dd>
                       </div>
-                      <div className="flex justify-between py-1">
-                        <span className="text-zinc-500">Decision Date:</span>
-                        <span className="text-zinc-700">
-                          {selectedApp.updatedAt ? new Date(selectedApp.updatedAt).toLocaleDateString() : 'Pending'}
-                        </span>
+                      <div className="flex justify-between items-center py-3 last:pb-0">
+                        <dt className="text-ink-muted">Last updated</dt>
+                        <dd className="font-mono text-xs tabular text-ink-secondary">
+                          {selectedApp.updatedAt
+                            ? new Date(selectedApp.updatedAt).toLocaleDateString()
+                            : 'Pending'}
+                        </dd>
                       </div>
-                    </div>
+                    </dl>
                   </div>
 
                   {selectedApp.officerNotes && (
-                    <div className="p-3 bg-zinc-50 rounded-lg border border-zinc-200/70 text-[11px]">
-                      <span className="font-semibold text-zinc-800 block mb-0.5">Loan Officer Note:</span>
-                      <p className="text-zinc-600">{selectedApp.officerNotes}</p>
+                    <div className="p-3 rounded-lg bg-ledger-bg border border-hairline text-xs space-y-1">
+                      <div className="font-medium text-ink-primary">Loan officer note</div>
+                      <p className="text-ink-secondary leading-relaxed">
+                        {selectedApp.officerNotes}
+                      </p>
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* AI Risk Assessment Report Card */}
-              <div className="bg-white p-6 rounded-xl border border-zinc-200 shadow-xs space-y-3">
-                <div className="flex items-center justify-between pb-3 border-b border-zinc-100">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-zinc-700" />
-                    <h3 className="text-sm font-bold text-zinc-900">
-                      Underwriter Risk Assessment Report
-                    </h3>
-                  </div>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded border border-zinc-200 bg-zinc-50 text-zinc-600">
-                    {selectedApp.aiResults?.llmModelUsed || 'Ollama Qwen 2.5 Coder'}
+              {/* Risk Assessment Memo */}
+              <section className="bg-ledger-surface p-6 rounded-xl border border-hairline shadow-card space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2 pb-4 border-b border-hairline">
+                  <h2 className="text-[15px] font-medium text-ink-primary">
+                    Underwriting assessment
+                  </h2>
+                  <span className="text-xs font-mono text-ink-muted">
+                    {selectedApp.aiResults?.llmModelUsed || 'Google Gemini 2.5 Flash'}
                   </span>
                 </div>
-                <div className="p-4 rounded-lg bg-zinc-50 text-xs leading-relaxed text-zinc-700">
+                <div className="border-l-2 border-accent pl-4 text-sm leading-relaxed text-ink-primary">
                   {selectedApp.aiResults?.riskAssessmentReport}
                 </div>
-              </div>
+              </section>
 
               {/* SHAP Chart */}
-              <div className="bg-white p-6 rounded-xl border border-zinc-200 shadow-xs">
+              <section className="bg-ledger-surface p-6 rounded-xl border border-hairline shadow-card">
                 <ShapChart shapData={selectedApp.aiResults?.shapValues || []} />
-              </div>
+              </section>
             </div>
           )}
         </div>
@@ -271,4 +232,3 @@ export default function ApplicantPortal() {
     </div>
   );
 }
-

@@ -2,27 +2,22 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { apiUrl } from '../config/api';
+import { formatCurrency, formatLivelihood } from './LedgerPrimitives';
 import {
-  User,
   Smartphone,
   CheckCircle2,
   ArrowRight,
   ArrowLeft,
-  Sparkles,
-  Zap,
-  Info,
-  DollarSign,
   Star,
   Clock,
   Layers,
-  Briefcase,
   AlertCircle,
 } from 'lucide-react';
 
 const PRESETS = [
   {
-    name: 'Prime Gig Driver',
-    description: 'High wallet activity, 4.9 rating, on-time utilities',
+    label: 'Prime driver',
+    description: 'High wallet activity, 4.92 rating, on-time utilities',
     data: {
       fullName: 'Tariq Al-Mansoor',
       email: 'tariq.driver@expressride.me',
@@ -31,7 +26,7 @@ const PRESETS = [
       city: 'Metro City',
       monthlyIncomeEstimate: 2400,
       requestedLoanAmount: 2000,
-      loanPurpose: 'Vehicle EV Battery Upgrade',
+      loanPurpose: 'EV battery replacement',
       wallet_transaction_frequency: 78,
       avg_utility_days_late: 0.5,
       prepaid_recharge_regularity: 96,
@@ -40,8 +35,8 @@ const PRESETS = [
     },
   },
   {
-    name: 'Street Market Merchant',
-    description: 'Steady cashflow, moderate utility delay, 4.6 rating',
+    label: 'Market merchant',
+    description: 'Steady cashflow, minor utility delay, 4.60 rating',
     data: {
       fullName: 'Amina Khatun',
       email: 'amina.khatun@bazaartrade.org',
@@ -50,7 +45,7 @@ const PRESETS = [
       city: 'Old Quarter',
       monthlyIncomeEstimate: 1600,
       requestedLoanAmount: 1200,
-      loanPurpose: 'Festive Season Inventory Bulk Purchase',
+      loanPurpose: 'Seasonal inventory purchase',
       wallet_transaction_frequency: 45,
       avg_utility_days_late: 3.2,
       prepaid_recharge_regularity: 84,
@@ -59,8 +54,8 @@ const PRESETS = [
     },
   },
   {
-    name: 'High-Risk Seasonal Hand',
-    description: 'Irregular wallet usage, frequent 25+ days late utility bills',
+    label: 'High-risk profile',
+    description: 'Irregular wallet usage, 28 days average utility delay',
     data: {
       fullName: 'Devraj Patel',
       email: 'devraj.p@workday.net',
@@ -69,7 +64,7 @@ const PRESETS = [
       city: 'Suburban Outskirts',
       monthlyIncomeEstimate: 520,
       requestedLoanAmount: 1800,
-      loanPurpose: 'Emergency Medical & Home Repairs',
+      loanPurpose: 'Emergency home and medical repairs',
       wallet_transaction_frequency: 7,
       avg_utility_days_late: 28.0,
       prepaid_recharge_regularity: 28,
@@ -77,6 +72,12 @@ const PRESETS = [
       microloan_repayment_ratio: 0.52,
     },
   },
+];
+
+const STEPS = [
+  { id: 1, title: 'Borrower profile' },
+  { id: 2, title: 'Alternative telemetry' },
+  { id: 3, title: 'Review and submit' },
 ];
 
 export default function ApplicationForm() {
@@ -96,7 +97,7 @@ export default function ApplicationForm() {
     city: 'Metro Urban',
     monthlyIncomeEstimate: 1500,
     requestedLoanAmount: 1200,
-    loanPurpose: 'Micro-enterprise Working Capital',
+    loanPurpose: 'Working capital',
     wallet_transaction_frequency: 48,
     avg_utility_days_late: 2.0,
     prepaid_recharge_regularity: 88,
@@ -123,10 +124,10 @@ export default function ApplicationForm() {
   };
 
   const validateStep1 = () => {
-    if (!formData.fullName.trim()) return 'Please provide the applicant full name.';
-    if (!formData.email.trim() || !formData.email.includes('@')) return 'Please provide a valid email address.';
-    if (!formData.phone.trim()) return 'Please provide a contact phone number.';
-    if (formData.requestedLoanAmount <= 0) return 'Requested loan amount must be greater than zero.';
+    if (!formData.fullName.trim()) return 'Full name is required';
+    if (!formData.email.trim() || !formData.email.includes('@')) return 'Valid email address is required';
+    if (!formData.phone.trim()) return 'Phone number is required';
+    if (formData.requestedLoanAmount <= 0) return 'Requested principal must be greater than zero';
     return null;
   };
 
@@ -164,7 +165,7 @@ export default function ApplicationForm() {
 
       const result = await response.json();
       if (!response.ok || !result.success) {
-        throw new Error(result.error || 'Failed to submit credit application.');
+        throw new Error(result.error || 'Unable to submit credit application.');
       }
 
       const newId = result.data?._id || result.data?.id;
@@ -180,80 +181,111 @@ export default function ApplicationForm() {
     }
   };
 
-  return (
-    <div className="max-w-3xl mx-auto space-y-6 pb-16 animate-fade-in">
-      {/* Wizard Card */}
-      <div className="bg-white rounded-xl border border-zinc-200 shadow-xs overflow-hidden">
-        {/* Step Indicator Header */}
-        <div className="px-6 py-4 border-b border-zinc-100 bg-zinc-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-              Intake Workflow
-            </span>
-            <h2 className="text-sm font-bold text-zinc-900 tracking-tight">
-              {currentStep === 1 && 'Step 1: Borrower Profile & Loan Quantum'}
-              {currentStep === 2 && 'Step 2: Alternative Digital Trace Telemetry'}
-              {currentStep === 3 && 'Step 3: Pre-Underwriting Review & Model Submission'}
-            </h2>
-          </div>
+  const inputClass =
+    'w-full h-10 text-sm px-3 rounded-lg border border-hairline bg-ledger-surface text-ink-primary placeholder:text-ink-muted focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-colors duration-150';
 
-          {/* Quick Persona Presets */}
-          <div className="flex items-center gap-1.5 self-start sm:self-auto">
-            <span className="text-[11px] text-zinc-400 font-medium mr-1 flex items-center gap-1">
-              <Zap className="w-3 h-3 text-amber-500" /> Presets:
-            </span>
-            {PRESETS.map((p, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => applyPreset(p.data)}
-                className="text-[11px] px-2 py-0.5 rounded border border-zinc-200 hover:border-zinc-900 text-zinc-700 bg-white font-medium transition"
-                title={p.description}
-              >
-                {p.name.split(' ')[0]}
-              </button>
-            ))}
+  return (
+    <div className="max-w-3xl mx-auto space-y-6 pb-12 animate-enter">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-medium text-ink-primary leading-tight">
+            {isOfficer ? 'New borrower intake' : 'Apply for credit'}
+          </h1>
+          <p className="text-sm text-ink-secondary mt-1">
+            Enter borrower details and alternative behavioral telemetry for scoring
+          </p>
+        </div>
+
+        {/* Sample Presets */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-ink-muted">Sample profile</span>
+          {PRESETS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              onClick={() => applyPreset(preset.data)}
+              title={preset.description}
+              className="h-8 px-3 text-xs font-medium rounded-md border border-hairline bg-ledger-surface text-ink-secondary hover:text-ink-primary hover:bg-ledger-raised transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Main Sheet */}
+      <div className="bg-ledger-surface rounded-xl border border-hairline shadow-card overflow-hidden">
+        {/* Step Bar */}
+        <div className="px-6 py-4 bg-ledger-bg border-b border-hairline">
+          <div className="grid grid-cols-3 gap-4">
+            {STEPS.map((step) => {
+              const isCurrent = step.id === currentStep;
+              const isDone = step.id < currentStep;
+              return (
+                <div key={step.id} className="flex items-center gap-2">
+                  <span
+                    className={`w-6 h-6 rounded-md font-mono text-xs tabular inline-flex items-center justify-center shrink-0 ${
+                      isCurrent
+                        ? 'bg-accent text-white font-medium'
+                        : isDone
+                        ? 'bg-accent-soft text-accent-ink font-medium'
+                        : 'bg-ledger-raised text-ink-muted'
+                    }`}
+                  >
+                    {step.id}
+                  </span>
+                  <span
+                    className={`text-[13px] truncate ${
+                      isCurrent ? 'font-medium text-ink-primary' : 'text-ink-muted'
+                    }`}
+                  >
+                    {step.title}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* Progress Tracker Bar */}
-        <div className="w-full bg-zinc-100 h-1">
+        {/* Progress hairline animated with transform scaleX */}
+        <div className="w-full h-[2px] bg-ledger-subtle overflow-hidden">
           <div
-            className="bg-zinc-900 h-1 transition-all duration-300 ease-out"
-            style={{ width: `${(currentStep / 3) * 100}%` }}
+            className="w-full h-full bg-accent origin-left transition-transform duration-300 ease-ledger"
+            style={{ transform: `scaleX(${currentStep / 3})` }}
           />
         </div>
 
         {errorMessage && (
-          <div className="m-6 p-3.5 rounded-lg bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+          <div className="mx-6 mt-6 p-3 rounded-lg bg-signal-riskSoft border border-signal-risk/20 text-[13px] text-signal-risk flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" strokeWidth={1.5} />
             <span>{errorMessage}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6">
-          {/* STEP 1: Borrower Profile */}
+        <form onSubmit={handleSubmit} className="p-6 space-y-6">
+          {/* STEP 1 */}
           {currentStep === 1 && (
-            <div className="space-y-4 animate-fade-in text-xs">
+            <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-semibold text-zinc-700 mb-1">
-                    Full Legal Name *
+                <div className="space-y-2">
+                  <label className="block text-[13px] font-medium text-ink-primary">
+                    Full legal name
                   </label>
                   <input
                     type="text"
                     name="fullName"
                     value={formData.fullName}
                     onChange={handleChange}
-                    placeholder="e.g., Sunita Devi"
+                    placeholder="Sunita Devi"
                     required
-                    className="w-full text-xs p-2.5 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                    className={inputClass}
                   />
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-zinc-700 mb-1">
-                    Email Address *
+                <div className="space-y-2">
+                  <label className="block text-[13px] font-medium text-ink-primary">
+                    Email
                   </label>
                   <input
                     type="email"
@@ -262,13 +294,13 @@ export default function ApplicationForm() {
                     onChange={handleChange}
                     placeholder="sunita@trade.org"
                     required
-                    className="w-full text-xs p-2.5 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                    className={inputClass}
                   />
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-zinc-700 mb-1">
-                    Mobile Phone Number *
+                <div className="space-y-2">
+                  <label className="block text-[13px] font-medium text-ink-primary">
+                    Phone number
                   </label>
                   <input
                     type="tel"
@@ -277,80 +309,84 @@ export default function ApplicationForm() {
                     onChange={handleChange}
                     placeholder="+1 555-0192"
                     required
-                    className="w-full text-xs p-2.5 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                    className={inputClass}
                   />
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-zinc-700 mb-1">
-                    National ID / Alternate Reference
+                <div className="space-y-2">
+                  <label className="block text-[13px] font-medium text-ink-primary">
+                    National ID or reference
                   </label>
                   <input
                     type="text"
                     name="nationalId"
                     value={formData.nationalId}
                     onChange={handleChange}
-                    placeholder="VTR-9982-X"
-                    className="w-full text-xs p-2.5 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                    placeholder="Optional"
+                    className={inputClass}
                   />
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-zinc-700 mb-1">
-                    Livelihood Classification
+                <div className="space-y-2">
+                  <label className="block text-[13px] font-medium text-ink-primary">
+                    Livelihood type
                   </label>
                   <select
                     name="employmentType"
                     value={formData.employmentType}
                     onChange={handleChange}
-                    className="w-full text-xs p-2.5 rounded-lg border border-zinc-200 bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                    className={inputClass}
                   >
-                    <option value="gig_worker">Gig Courier / Driver (Uber/DoorDash/Swiggy)</option>
-                    <option value="street_vendor">Street Food / Produce Merchant</option>
-                    <option value="freelancer">Independent Artisan / Handyman</option>
-                    <option value="micro_merchant">Micro Retail / Kiosk Owner</option>
-                    <option value="daily_wage">Daily Wage Laborer</option>
-                    <option value="other">Other Informal Livelihood</option>
+                    <option value="gig_worker">Gig driver and courier</option>
+                    <option value="street_vendor">Street market merchant</option>
+                    <option value="freelancer">Independent artisan</option>
+                    <option value="micro_merchant">Micro-retail owner</option>
+                    <option value="daily_wage">Daily wage worker</option>
+                    <option value="other">Other informal trade</option>
                   </select>
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-zinc-700 mb-1">
-                    Operating City / District
+                <div className="space-y-2">
+                  <label className="block text-[13px] font-medium text-ink-primary">
+                    City or district
                   </label>
                   <input
                     type="text"
                     name="city"
                     value={formData.city}
                     onChange={handleChange}
-                    placeholder="Metropolitan Area"
-                    className="w-full text-xs p-2.5 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                    placeholder="Metro City"
+                    className={inputClass}
                   />
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-zinc-700 mb-1">
-                    Estimated Monthly Cash Inflow ($)
+                <div className="space-y-2">
+                  <label className="block text-[13px] font-medium text-ink-primary">
+                    Estimated monthly income
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-zinc-400 text-xs">$</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted font-mono text-sm">
+                      $
+                    </span>
                     <input
                       type="number"
                       name="monthlyIncomeEstimate"
                       value={formData.monthlyIncomeEstimate}
                       onChange={handleChange}
                       min={100}
-                      className="w-full text-xs pl-7 p-2.5 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                      className={`${inputClass} pl-7 font-mono tabular`}
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block font-semibold text-zinc-700 mb-1">
-                    Requested Loan Principal ($) *
+                <div className="space-y-2">
+                  <label className="block text-[13px] font-medium text-ink-primary">
+                    Requested principal
                   </label>
                   <div className="relative">
-                    <span className="absolute left-3 top-2.5 text-zinc-400 text-xs">$</span>
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-muted font-mono text-sm">
+                      $
+                    </span>
                     <input
                       type="number"
                       name="requestedLoanAmount"
@@ -358,48 +394,44 @@ export default function ApplicationForm() {
                       onChange={handleChange}
                       min={100}
                       required
-                      className="w-full text-xs pl-7 p-2.5 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                      className={`${inputClass} pl-7 font-mono tabular`}
                     />
                   </div>
                 </div>
               </div>
 
-              <div>
-                <label className="block font-semibold text-zinc-700 mb-1">
-                  Working Capital Purpose
+              <div className="space-y-2">
+                <label className="block text-[13px] font-medium text-ink-primary">
+                  Loan purpose
                 </label>
                 <input
                   type="text"
                   name="loanPurpose"
                   value={formData.loanPurpose}
                   onChange={handleChange}
-                  placeholder="e.g., Inventory bulk purchase, equipment repair"
-                  className="w-full text-xs p-2.5 rounded-lg border border-zinc-200 focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900 transition"
+                  placeholder="Inventory purchase or equipment repair"
+                  className={inputClass}
                 />
               </div>
             </div>
           )}
 
-          {/* STEP 2: Alternative Data Telemetry */}
+          {/* STEP 2 */}
           {currentStep === 2 && (
-            <div className="space-y-5 animate-fade-in text-xs">
-              <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-200 flex items-start gap-2.5 text-zinc-700 text-xs">
-                <Info className="w-4 h-4 shrink-0 text-zinc-600 mt-0.5" />
-                <span>
-                  Telemetry vectors substitute for traditional credit bureau files.
-                  XGBoost evaluates repayment capacity from transaction velocity and discipline.
-                </span>
-              </div>
+            <div className="space-y-4">
+              <p className="text-sm text-ink-secondary">
+                These five behavioral signals replace traditional bureau histories in the XGBoost scoring model.
+              </p>
 
-              {/* Metric 1 */}
-              <div className="p-3.5 rounded-lg border border-zinc-200 bg-white space-y-1.5">
-                <div className="flex justify-between items-center">
-                  <span className="font-semibold text-zinc-800 flex items-center gap-1.5">
-                    <Smartphone className="w-3.5 h-3.5 text-zinc-600" />
-                    Mobile Wallet Transaction Frequency
+              {/* Wallet Activity */}
+              <div className="p-4 rounded-lg border border-hairline bg-ledger-bg space-y-2">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-[13px] font-medium text-ink-primary inline-flex items-center gap-2">
+                    <Smartphone className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                    <span>Digital wallet activity</span>
                   </span>
-                  <span className="font-bold text-zinc-900 font-mono">
-                    {formData.wallet_transaction_frequency} txns / month
+                  <span className="text-sm font-mono font-medium tabular text-ink-primary">
+                    {formData.wallet_transaction_frequency} txns/mo
                   </span>
                 </div>
                 <input
@@ -410,24 +442,24 @@ export default function ApplicationForm() {
                   step="1"
                   value={formData.wallet_transaction_frequency}
                   onChange={handleChange}
-                  className="w-full accent-zinc-900 cursor-pointer"
+                  className="w-full cursor-pointer"
                 />
-                <div className="flex justify-between text-[10px] text-zinc-400">
-                  <span>Infrequent (0-10)</span>
-                  <span>Moderate (30-50)</span>
-                  <span>High Volume (70+)</span>
+                <div className="flex justify-between text-xs text-ink-muted">
+                  <span>Low (0–10)</span>
+                  <span>Moderate (30–50)</span>
+                  <span>High (70+)</span>
                 </div>
               </div>
 
-              {/* Metric 2 */}
-              <div className="p-3.5 rounded-lg border border-zinc-200 bg-white space-y-1.5">
-                <div className="flex justify-between items-center">
-                  <span className="font-semibold text-zinc-800 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-amber-600" />
-                    Average Utility Days Late
+              {/* Utility Delinquency */}
+              <div className="p-4 rounded-lg border border-hairline bg-ledger-bg space-y-2">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-[13px] font-medium text-ink-primary inline-flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                    <span>Average utility days late</span>
                   </span>
-                  <span className="font-bold text-zinc-900 font-mono">
-                    {formData.avg_utility_days_late} days late
+                  <span className="text-sm font-mono font-medium tabular text-ink-primary">
+                    {Number(formData.avg_utility_days_late).toFixed(1)} days
                   </span>
                 </div>
                 <input
@@ -438,24 +470,24 @@ export default function ApplicationForm() {
                   step="0.5"
                   value={formData.avg_utility_days_late}
                   onChange={handleChange}
-                  className="w-full accent-zinc-900 cursor-pointer"
+                  className="w-full cursor-pointer"
                 />
-                <div className="flex justify-between text-[10px] text-zinc-400">
-                  <span className="text-emerald-700 font-medium">On-Time (0-2d)</span>
-                  <span>Minor Delay (5-10d)</span>
-                  <span className="text-rose-700 font-medium">Delinquent (25d+)</span>
+                <div className="flex justify-between text-xs text-ink-muted">
+                  <span className="text-signal-positive">On time (0–2d)</span>
+                  <span>Minor delay (5–10d)</span>
+                  <span className="text-signal-risk">Delinquent (25d+)</span>
                 </div>
               </div>
 
-              {/* Metric 3 */}
-              <div className="p-3.5 rounded-lg border border-zinc-200 bg-white space-y-1.5">
-                <div className="flex justify-between items-center">
-                  <span className="font-semibold text-zinc-800 flex items-center gap-1.5">
-                    <Layers className="w-3.5 h-3.5 text-emerald-600" />
-                    Mobile Top-Up / Recharge Regularity
+              {/* Recharge Regularity */}
+              <div className="p-4 rounded-lg border border-hairline bg-ledger-bg space-y-2">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-[13px] font-medium text-ink-primary inline-flex items-center gap-2">
+                    <Layers className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                    <span>Mobile recharge regularity</span>
                   </span>
-                  <span className="font-bold text-zinc-900 font-mono">
-                    {formData.prepaid_recharge_regularity}%
+                  <span className="text-sm font-mono font-medium tabular text-ink-primary">
+                    {Math.round(formData.prepaid_recharge_regularity)}%
                   </span>
                 </div>
                 <input
@@ -466,24 +498,24 @@ export default function ApplicationForm() {
                   step="1"
                   value={formData.prepaid_recharge_regularity}
                   onChange={handleChange}
-                  className="w-full accent-zinc-900 cursor-pointer"
+                  className="w-full cursor-pointer"
                 />
-                <div className="flex justify-between text-[10px] text-zinc-400">
-                  <span>Irregular (10-40%)</span>
-                  <span>Consistent (75-90%)</span>
-                  <span>Clockwork (95%+)</span>
+                <div className="flex justify-between text-xs text-ink-muted">
+                  <span>Irregular (10–40%)</span>
+                  <span>Steady (75–90%)</span>
+                  <span>Consistent (95%+)</span>
                 </div>
               </div>
 
-              {/* Metric 4 */}
-              <div className="p-3.5 rounded-lg border border-zinc-200 bg-white space-y-1.5">
-                <div className="flex justify-between items-center">
-                  <span className="font-semibold text-zinc-800 flex items-center gap-1.5">
-                    <Star className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                    Gig / Freelance Customer Rating
+              {/* Gig Rating */}
+              <div className="p-4 rounded-lg border border-hairline bg-ledger-bg space-y-2">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-[13px] font-medium text-ink-primary inline-flex items-center gap-2">
+                    <Star className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                    <span>Gig platform rating</span>
                   </span>
-                  <span className="font-bold text-zinc-900 font-mono">
-                    {Number(formData.gig_platform_rating).toFixed(2)} ★
+                  <span className="text-sm font-mono font-medium tabular text-ink-primary">
+                    {Number(formData.gig_platform_rating).toFixed(2)} / 5.0
                   </span>
                 </div>
                 <input
@@ -494,19 +526,19 @@ export default function ApplicationForm() {
                   step="0.05"
                   value={formData.gig_platform_rating}
                   onChange={handleChange}
-                  className="w-full accent-zinc-900 cursor-pointer"
+                  className="w-full cursor-pointer"
                 />
               </div>
 
-              {/* Metric 5 */}
-              <div className="p-3.5 rounded-lg border border-zinc-200 bg-white space-y-1.5">
-                <div className="flex justify-between items-center">
-                  <span className="font-semibold text-zinc-800 flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-zinc-700" />
-                    Micro-Credit On-Time Repayment Ratio
+              {/* Repayment Ratio */}
+              <div className="p-4 rounded-lg border border-hairline bg-ledger-bg space-y-2">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-[13px] font-medium text-ink-primary inline-flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                    <span>Microloan on-time repayment</span>
                   </span>
-                  <span className="font-bold text-zinc-900 font-mono">
-                    {(formData.microloan_repayment_ratio * 100).toFixed(0)}%
+                  <span className="text-sm font-mono font-medium tabular text-ink-primary">
+                    {Math.round(formData.microloan_repayment_ratio * 100)}%
                   </span>
                 </div>
                 <input
@@ -517,97 +549,94 @@ export default function ApplicationForm() {
                   step="0.01"
                   value={formData.microloan_repayment_ratio}
                   onChange={handleChange}
-                  className="w-full accent-zinc-900 cursor-pointer"
+                  className="w-full cursor-pointer"
                 />
               </div>
             </div>
           )}
 
-          {/* STEP 3: Review */}
+          {/* STEP 3 */}
           {currentStep === 3 && (
-            <div className="space-y-4 animate-fade-in text-xs">
-              <div className="p-4 rounded-lg bg-zinc-50 border border-zinc-200 space-y-3">
-                <div className="flex items-center justify-between pb-2 border-b border-zinc-200">
+            <div className="space-y-4">
+              <div className="p-5 rounded-lg bg-ledger-bg border border-hairline space-y-4">
+                <div className="flex items-start justify-between gap-4 pb-4 border-b border-hairline">
                   <div>
-                    <h3 className="font-bold text-zinc-900">{formData.fullName}</h3>
-                    <p className="text-[11px] text-zinc-500 capitalize">
-                      {formData.employmentType.replace('_', ' ')} • {formData.city}
-                    </p>
+                    <div className="text-base font-medium text-ink-primary">{formData.fullName}</div>
+                    <div className="text-xs text-ink-secondary mt-0.5">
+                      {formatLivelihood(formData.employmentType)} · {formData.city}
+                    </div>
                   </div>
                   <div className="text-right">
-                    <span className="text-[10px] text-zinc-400 block">Requested Loan</span>
-                    <span className="font-bold text-zinc-900 font-mono text-sm">
-                      ${formData.requestedLoanAmount.toLocaleString()}
-                    </span>
+                    <div className="text-xs text-ink-muted">Requested principal</div>
+                    <div className="text-base font-mono font-medium tabular text-ink-primary mt-0.5">
+                      {formatCurrency(formData.requestedLoanAmount)}
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-[13px]">
                   <div>
-                    <span className="text-zinc-400 block text-[10px]">Monthly Inflow</span>
-                    <span className="font-semibold text-zinc-800 font-mono">
-                      ${formData.monthlyIncomeEstimate.toLocaleString()}
-                    </span>
+                    <dt className="text-xs text-ink-muted">Monthly income</dt>
+                    <dd className="font-mono font-medium tabular text-ink-primary mt-1">
+                      {formatCurrency(formData.monthlyIncomeEstimate)}
+                    </dd>
                   </div>
                   <div>
-                    <span className="text-zinc-400 block text-[10px]">Wallet Txns</span>
-                    <span className="font-semibold text-zinc-800 font-mono">
-                      {formData.wallet_transaction_frequency} / mo
-                    </span>
+                    <dt className="text-xs text-ink-muted">Wallet activity</dt>
+                    <dd className="font-mono font-medium tabular text-ink-primary mt-1">
+                      {formData.wallet_transaction_frequency} txns/mo
+                    </dd>
                   </div>
                   <div>
-                    <span className="text-zinc-400 block text-[10px]">Utility Delinquency</span>
-                    <span className="font-semibold text-zinc-800 font-mono">
-                      {formData.avg_utility_days_late} days late
-                    </span>
+                    <dt className="text-xs text-ink-muted">Utility delinquency</dt>
+                    <dd className="font-mono font-medium tabular text-ink-primary mt-1">
+                      {Number(formData.avg_utility_days_late).toFixed(1)} days
+                    </dd>
                   </div>
                   <div>
-                    <span className="text-zinc-400 block text-[10px]">Recharge Regularity</span>
-                    <span className="font-semibold text-zinc-800 font-mono">
-                      {formData.prepaid_recharge_regularity}%
-                    </span>
+                    <dt className="text-xs text-ink-muted">Recharge regularity</dt>
+                    <dd className="font-mono font-medium tabular text-ink-primary mt-1">
+                      {Math.round(formData.prepaid_recharge_regularity)}%
+                    </dd>
                   </div>
                   <div>
-                    <span className="text-zinc-400 block text-[10px]">Gig Rating</span>
-                    <span className="font-semibold text-zinc-800 font-mono">
-                      {Number(formData.gig_platform_rating).toFixed(2)} ★
-                    </span>
+                    <dt className="text-xs text-ink-muted">Platform rating</dt>
+                    <dd className="font-mono font-medium tabular text-ink-primary mt-1">
+                      {Number(formData.gig_platform_rating).toFixed(2)} / 5.0
+                    </dd>
                   </div>
                   <div>
-                    <span className="text-zinc-400 block text-[10px]">Microloan Ratio</span>
-                    <span className="font-semibold text-zinc-800 font-mono">
-                      {(formData.microloan_repayment_ratio * 100).toFixed(0)}%
-                    </span>
+                    <dt className="text-xs text-ink-muted">Microloan repayment</dt>
+                    <dd className="font-mono font-medium tabular text-ink-primary mt-1">
+                      {Math.round(formData.microloan_repayment_ratio * 100)}%
+                    </dd>
                   </div>
-                </div>
+                </dl>
               </div>
 
-              <div className="p-3.5 rounded-lg bg-zinc-50 border border-zinc-200 flex items-start gap-2.5 text-zinc-700">
-                <Sparkles className="w-4 h-4 shrink-0 text-zinc-800 mt-0.5" />
-                <p className="leading-relaxed text-[11px]">
-                  Submitting executes the trained XGBoost Classifier, computes SHAP attributions,
-                  generates the Ollama risk narrative, and writes the application to MongoDB.
-                </p>
-              </div>
+              <p className="text-xs text-ink-secondary leading-relaxed">
+                Submitting scores the dossier with the XGBoost model, calculates SHAP feature attributions, generates a Gemini risk assessment memo, and saves the record to MongoDB.
+              </p>
             </div>
           )}
 
-          {/* Form Navigation Controls */}
-          <div className="flex items-center justify-between pt-4 border-t border-zinc-100">
+          {/* Footer Navigation */}
+          <div className="flex items-center justify-between pt-4 border-t border-hairline">
             {currentStep > 1 ? (
               <button
                 type="button"
                 onClick={handlePrev}
                 disabled={isSubmitting}
-                className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-200 text-zinc-700 hover:bg-zinc-50 transition"
+                className="h-9 px-3 inline-flex items-center gap-2 text-[13px] font-medium rounded-lg border border-hairline text-ink-primary hover:bg-ledger-raised transition-colors duration-150"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back
+                <ArrowLeft className="w-4 h-4 text-ink-muted" strokeWidth={1.5} />
+                <span>Back</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => navigate(isOfficer ? '/dashboard' : '/portal')}
-                className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-zinc-200 text-zinc-500 hover:bg-zinc-50 transition"
+                className="h-9 px-3 text-[13px] font-medium rounded-lg border border-hairline text-ink-secondary hover:text-ink-primary hover:bg-ledger-raised transition-colors duration-150"
               >
                 Cancel
               </button>
@@ -617,25 +646,26 @@ export default function ApplicationForm() {
               <button
                 type="button"
                 onClick={handleNext}
-                className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 transition shadow-xs"
+                className="h-9 px-4 inline-flex items-center gap-2 text-[13px] font-medium rounded-lg bg-accent text-white hover:bg-accent-hover transition-colors duration-150 ease-ledger active:scale-[0.98]"
               >
-                Continue <ArrowRight className="w-3.5 h-3.5" />
+                <span>Continue</span>
+                <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
               </button>
             ) : (
               <button
                 type="submit"
                 disabled={isSubmitting}
-                className="flex items-center gap-2 px-5 py-2 text-xs font-bold rounded-lg bg-zinc-900 text-white hover:bg-zinc-800 transition shadow-xs disabled:opacity-50"
+                className="h-9 px-4 inline-flex items-center gap-2 text-[13px] font-medium rounded-lg bg-accent text-white hover:bg-accent-hover transition-colors duration-150 ease-ledger active:scale-[0.98] disabled:opacity-50"
               >
                 {isSubmitting ? (
                   <>
-                    <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                    <span>Scoring with XGBoost & Ollama...</span>
+                    <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                    <span>Scoring dossier</span>
                   </>
                 ) : (
                   <>
-                    <Sparkles className="w-3.5 h-3.5 text-zinc-300" />
-                    <span>Run AI Credit Underwriter</span>
+                    <span>Submit for underwriting</span>
+                    <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
                   </>
                 )}
               </button>
