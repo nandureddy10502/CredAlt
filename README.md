@@ -1,151 +1,205 @@
 # CredAlt — Alternative Credit Scorer for the Unbanked
 
-> 🌐 **Live Production Deployment**: [https://credalt-eta.vercel.app/](https://credalt-eta.vercel.app/)
+**Live Deployment:** [https://credalt-eta.vercel.app/](https://credalt-eta.vercel.app/)  
+**Repository:** [https://github.com/nandureddy10502/CredAlt](https://github.com/nandureddy10502/CredAlt)
 
-An enterprise-grade, production-ready AI credit underwriting web application tailored for unbanked and informal-economy borrowers (gig drivers, street merchants, independent artisans, and daily wage workers) who lack formal credit histories or CIBIL/FICO bureau records.
+CredAlt is a full-stack credit underwriting application designed for unbanked and informal-economy borrowers (gig drivers, street market merchants, independent artisans, and daily-wage workers) who do not have traditional credit bureau histories.
 
-The system evaluates applicants using **alternative behavioral telemetry**, predicts default risk using **XGBoost**, extracts individual marginal feature attributions using **SHAP**, and generates plain-English supervisory risk reports using a **resilient 3-tier LLM engine** (Local Ollama CUDA → Gemini 2.5 Flash Cloud API → Groq Llama 3.1 Cloud API → Deterministic Rule Synthesizer).
-
----
-
-## 🏛️ Architecture Overview
-
-The application follows a resilient, decoupled 3-tier microservice architecture with Role-Based Access Control (RBAC):
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                    Frontend (React + Vite)                  │
-│       Tailwind CSS • Shadcn UI Aesthetic • Recharts         │
-│  - React Router v7: Login, Register, Officer & Applicant    │
-│  - Multi-Step Applicant Intake Wizard (Personas & Sliders)  │
-│  - Loan Officer Dashboard (Stats, Filter, Search, Table)    │
-│  - Applicant Self-Service Portal (Status & SHAP Breakdown)  │
-│  - Detail Underwriting View (Gauge, SHAP Chart, LLM Card)   │
-│                         Port: 5173                          │
-└──────────────────────────────┬──────────────────────────────┘
-                               │ Reverse Proxy / HTTP REST
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│                 Primary Backend (Node.js/Express)           │
-│  - Strict MongoDB Persistence (Mongoose Models)             │
-│  - JWT Authentication & BCrypt Password Hashing             │
-│  - RBAC: 'loan_officer' vs 'applicant' permissions          │
-│  - REST Endpoints: /api/auth/*, /api/applications/*        │
-│  - Strict 503 Handling (No silent in-memory masking)        │
-│                         Port: 5000                          │
-└──────────────────────────────┬──────────────────────────────┘
-                               │ JSON RPC / REST
-                               ▼
-┌─────────────────────────────────────────────────────────────┐
-│                 AI/ML Microservice (Python FastAPI)         │
-│  - XGBoost Classifier (ROC-AUC: 0.9656, Accuracy: 97.5%)    │
-│  - SHAP TreeExplainer (Feature Importance Attribution)       │
-│  - Direct Google Gemini LLM Risk Synthesis:                 │
-│      • Primary: Google Gemini 2.5 Flash API (<1.5s latency) │
-│      • Instant Fallback: CredAlt Rule Synthesizer (0ms)     │
-│                         Port: 8000                          │
-└─────────────────────────────────────────────────────────────┘
-```
+Instead of FICO/CIBIL records, applicants are evaluated using **six alternative behavioral features**, scored with an **XGBoost classifier**, explained per-applicant using **SHAP (`TreeExplainer`)**, and summarized into plain-English underwriting memos via the **Google Gemini API** (with an instant deterministic rule fallback).
 
 ---
 
-## 🚀 Key Features
+## Architecture & Workflow
 
-### 1. Alternative Behavioral Data Telemetry
-Bypasses traditional bureau scores by analyzing:
-- **`wallet_transaction_frequency`**: Monthly digital wallet payments and vendor transfers.
-- **`avg_utility_days_late`**: Historical payment delinquency on municipal power, water, and gas.
-- **`prepaid_recharge_regularity`**: Cadence consistency (%) in recurring mobile data top-ups.
-- **`gig_platform_rating`**: Customer ratings across Uber, DoorDash, Swiggy, Upwork, etc.
-- **`monthly_income_estimate`**: Inferred digital cash generation.
-- **`microloan_repayment_ratio`**: Historical fulfillment ratio on peer-to-peer micro-advances.
+CredAlt uses a decoupled 3-service architecture. In cloud deployment, **Vercel Services** (`vercel.json`) hosts the React frontend and Express backend under a single domain (`/api/*` rewritten to `backend`, `/*` rewritten to `frontend`), while the Python ML microservice is decoupled with a `Procfile` for container hosting (such as Render) to stay well under Vercel's 500 MB serverless function bundle limit.
 
-### 2. Machine Learning Engine (XGBoost + SHAP)
-- **Model**: Gradient Boosted Decision Tree (`XGBClassifier`, 120 estimators, depth 4, learning rate 0.07).
-- **ROC-AUC**: **0.9656**, **Accuracy**: **97.5%**.
-- **Explainability**: Natively uses `shap.TreeExplainer` to calculate local Shapley marginal attributions for every prediction, pinpointing the exact factors that boosted or penalized the borrower's Trust Score.
+```text
+┌────────────────────────────────────────────────────────────────────┐
+│                     Frontend (React 18 + Vite)                     │
+│  Tailwind CSS • IBM Plex Sans & Mono • Recharts • React Router v7  │
+│  - Split Login / Registration with Role Selection                  │
+│  - Loan Officer Underwriting Queue (KPIs, Tier Mix, Search/Filter) │
+│  - Applicant Credit Portal (Own Applications, Score & SHAP View)   │
+│  - 3-Step Intake Wizard with Persona Presets & Telemetry Sliders   │
+│  - Dossier Detail View (Calibrated Gauge, SHAP Chart, Credit Memo) │
+└─────────────────────────────────┬──────────────────────────────────┘
+                                  │ HTTPS / REST (/api/*)
+                                  ▼
+┌────────────────────────────────────────────────────────────────────┐
+│                  Primary Backend (Node.js + Express)               │
+│  - Auth & RBAC: JWT (7d) + bcryptjs (10 rounds), loan_officer vs   │
+│    applicant route guards                                          │
+│  - Persistence: MongoDB Atlas via Mongoose with global serverless  │
+│    connection caching and strict HTTP 503 when DB is unreachable   │
+│  - ML Bridge: Axios client (30s timeout) with domain heuristic     │
+│    fallback if ML_SERVICE_URL is offline or cold-starting          │
+└─────────────────────────────────┬──────────────────────────────────┘
+                                  │ HTTP POST /predict (JSON)
+                                  ▼
+┌────────────────────────────────────────────────────────────────────┐
+│               AI / ML Microservice (Python + FastAPI)              │
+│  - Pydantic input validation (ApplicantInput schema)               │
+│  - XGBoost Classifier (default probability -> 0–100 Trust Score)   │
+│  - SHAP TreeExplainer (per-feature positive/negative attribution)  │
+│  - Google Gemini API via google-genai (2.8s async timeout cap)     │
+│    with instant deterministic rule-based memo fallback             │
+└────────────────────────────────────────────────────────────────────┘
+```
 
-### 3. Direct Google Gemini LLM Risk Engine
-- **Primary Synthesizer (Google Gemini API):** Direct cloud synthesis powered by `gemini-2.5-flash` via the `google-genai` SDK. Completes executive risk report authoring in ~1.5s (< 3.0s latency budget).
-- **Instant Deterministic Fallback:** If `GEMINI_API_KEY` is missing or the external API call fails/times out, the system automatically falls back to an offline rule-based domain synthesizer in sub-50ms (`llmModelUsed: "CredAlt Rule Synthesizer (Instant Fallback)"`). Local Ollama dependencies have been removed for 100% cloud portability.
-
-### 4. Modern SaaS Dashboard (Stripe / Vercel Aesthetic)
-- **ScoreGauge**: Animated circular SVG progress gauge displaying AI Trust Score (0–100) and credit tier badge (`EXCELLENT`, `GOOD`, `FAIR`, `HIGH_RISK`).
-- **ShapChart**: Recharts horizontal bar chart mapping feature attributions (emerald for positive credit boosters, rose for adverse risk drivers).
-- **Intake Wizard**: 3-step application form with live persona presets (*Prime Gig Driver*, *Street Market Merchant*, *High-Risk Seasonal Hand*).
-- **Supervisory Console**: Data table with live search, tier/status filters, sorting, and loan officer review actions (*Approve*, *Decline*, *Flag for Review*).
+### End-to-End Application Flow
+1. **Authentication:** Users register or sign in via `/api/auth/register` or `/api/auth/login` as either an `applicant` or a `loan_officer`, receiving a 7-day JWT stored client-side.
+2. **Intake & Scoring:** An authenticated user submits borrower details and behavioral metrics through the 3-step form (`POST /api/applications`).
+3. **ML Inference & Memo Generation:** Express forwards the metrics to FastAPI (`POST /predict`), which runs XGBoost inference, computes local SHAP point contributions, and generates a 3–4 sentence underwriting memo with Google Gemini (falling back immediately to a deterministic template if the API key is missing or the 2.8s timeout is exceeded).
+4. **Resilient Fallback (Decoupled Cloud Mode):** If `ML_SERVICE_URL` is unreachable from Express (and `STRICT_AI_SERVICE` is not `"true"`), `backend/services/aiService.js` computes a calibrated heuristic score and attribution breakdown so submissions remain functional even if the Python container is sleeping.
+5. **Persistence & Triage:** Express derives an initial triage status (`APPROVED` for score ≥ 80, `REJECTED` for < 45, `MANUAL_REVIEW` otherwise) and saves both the `Applicant` and `ApplicationRecord` documents to MongoDB.
+6. **Supervisory Review:** Loan officers inspect the full dossier (`/applications/:id`), review the SHAP chart and memo, add audit notes, and update the final decision (`PATCH /api/applications/:id/status`), which stamps `reviewedBy` and `reviewedAt`.
 
 ---
 
-## 📂 Project Structure
+## Key Features & Technical Details
 
-```
-├── ml_service/
-│   ├── data/
-│   │   └── synthetic_applicants.csv   # 2,000 synthetic unbanked records
-│   ├── models/
-│   │   └── credit_model.pkl           # Trained XGBoost pipeline & SHAP explainer
-│   ├── generate_and_train.py          # Step 1: Data generation & XGBoost training
-│   ├── main.py                        # Step 2: FastAPI microservice with /predict & Ollama
-│   ├── test_predict.py                # Standalone test verification script
-│   └── requirements.txt
+### 1. Alternative Behavioral Features
+The scoring pipeline (`ml_service/generate_and_train.py`) uses six quantitative features:
+- `wallet_transaction_frequency` — Monthly digital wallet transactions (payments received and vendor transfers).
+- `avg_utility_days_late` — Average days past due on electricity, water, or gas bills.
+- `prepaid_recharge_regularity` — Consistency percentage (0–100%) in recurring mobile top-ups.
+- `gig_platform_rating` — Weighted customer rating (1.0–5.0) on delivery, rideshare, or freelance platforms.
+- `monthly_income_estimate` — Estimated monthly digital cash inflow (USD).
+- `microloan_repayment_ratio` — On-time repayment ratio (0.0–1.0) on prior micro-advances.
+
+### 2. Machine Learning & Explainability (`ml_service/`)
+- **Synthetic Dataset:** `generate_and_train.py` uses `Faker` and `NumPy` to generate 2,000 synthetic borrower records (`ml_service/data/synthetic_applicants.csv`) where `loan_default` (0/1) is derived from a logistic latent-risk formula with Gaussian noise.
+- **Model:** `XGBClassifier` (`n_estimators=120`, `max_depth=4`, `learning_rate=0.07`, `subsample=0.85`, `colsample_bytree=0.85`, `eval_metric="logloss"`), evaluated on a 20% stratified holdout split (**0.9656 ROC-AUC**, **97.5% accuracy** on the synthetic test partition) and exported with its `shap.TreeExplainer` into `ml_service/models/credit_model.pkl`.
+- **Trust Score Mapping:** Default probability `p` is converted to `trustScore = round((1 - p) * 100)` across four tiers:
+  - `80–100`: `EXCELLENT` (Prime)
+  - `65–79`: `GOOD` (Good)
+  - `50–64`: `FAIR` (Fair)
+  - `0–49`: `HIGH_RISK` (High risk)
+- **SHAP Attribution:** Signs are inverted (`-raw_shap * 15.0`) so positive values represent features that increase the borrower's Trust Score and negative values represent features that increase default risk.
+
+### 3. Direct Google Gemini Memo Synthesis
+- `ml_service/main.py` calls the Google Gemini API directly via the `google-genai` SDK (`GEMINI_API_KEY` loaded via `python-dotenv`), wrapped in an `asyncio.wait_for(..., timeout=2.8)` cap to keep `/predict` fast.
+- If `GEMINI_API_KEY` is missing, invalid, or exceeds the timeout, it falls back immediately without retries to `CredAlt Rule Synthesizer (Instant Fallback)`.
+
+### 4. Security, RBAC & Serverless MongoDB Persistence (`backend/`)
+- **Authentication:** `bcryptjs` password hashing (10 salt rounds in `User` pre-save hook) and `jsonwebtoken` Bearer auth (`verifyToken` + `requireRole` middleware).
+- **Strict Persistence:** No silent in-memory fallback. `backend/config/db.js` caches the Mongoose connection/promise on `global.mongoose` for Vercel serverless cold starts, and `requireDb` awaits connection resolution or returns an explicit HTTP `503` if MongoDB is offline.
+
+### 5. Frontend Design System (`frontend/`)
+- Built with **React 18**, **Vite 5**, **Tailwind CSS 3**, **React Router v7**, **Recharts**, and **Lucide React** (custom Tailwind components; no external component kit).
+- Ledger-inspired light neutral palette (`#f7f7f5` background, `#ffffff` cards, `#14532d` forest-green primary accent) paired with **IBM Plex Sans** and **IBM Plex Mono** with tabular figures.
+- Includes calibrated `0–100` score gauges and inline threshold scales (`LedgerPrimitives.jsx`), diverging SHAP bar charts (`ShapChart.jsx`), role-aware navigation, and mobile menu support.
+
+---
+
+## Project Structure
+
+```text
+├── vercel.json                          # Vercel Services config (frontend + backend rewrites)
+├── README.md
 ├── backend/
 │   ├── config/
-│   │   └── db.js                      # MongoDB connection & resilient memory fallback
+│   │   └── db.js                        # Serverless global-cached Mongoose connection
+│   ├── middleware/
+│   │   └── auth.js                      # verifyToken, requireRole, async requireDb
 │   ├── models/
-│   │   ├── Applicant.js               # Mongoose Applicant demographics schema
-│   │   └── ApplicationRecord.js       # Mongoose ApplicationRecord scoring & SHAP schema
+│   │   ├── User.js                      # Auth user schema (bcrypt pre-save hook, RBAC role)
+│   │   ├── Applicant.js                 # Borrower demographics schema
+│   │   └── ApplicationRecord.js         # Scored dossier, SHAP array, memo & review status
 │   ├── routes/
-│   │   └── applications.js            # REST API (POST, GET, PATCH status, Seed)
+│   │   ├── auth.js                      # /api/auth/register, /login, /me
+│   │   └── applications.js              # /api/applications CRUD, /my, /:id/status, /seed
 │   ├── services/
-│   │   └── aiService.js               # Axios client forwarding to FastAPI /predict
-│   ├── server.js                      # Primary Express server
-│   ├── package.json
-│   └── .env
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   │   ├── Navbar.jsx             # Top bar with service status badge
-│   │   │   ├── Dashboard.jsx          # Loan officer dashboard & data table
-│   │   │   ├── ApplicationForm.jsx    # Sleek 3-step intake form with presets
-│   │   │   ├── ApplicationDetail.jsx  # Detail view with ScoreGauge, SHAP & LLM report
-│   │   │   ├── ScoreGauge.jsx         # Circular SVG score gauge (0-100)
-│   │   │   ├── ShapChart.jsx          # Recharts SHAP attribution bar chart
-│   │   │   └── ModelSpec.jsx          # Model architecture & explainability specs
-│   │   ├── App.jsx
-│   │   ├── main.jsx
-│   │   └── index.css
-│   ├── package.json
-│   ├── tailwind.config.js
-│   └── vite.config.js
-└── README.md
+│   │   └── aiService.js                 # FastAPI client (30s timeout) + heuristic fallback
+│   ├── seed.js                          # Seeds demo loan officer, applicant & sample dossier
+│   ├── server.js                        # Express app entry point (exports app for Vercel)
+│   ├── .env.example
+│   └── package.json
+├── ml_service/
+│   ├── data/
+│   │   └── synthetic_applicants.csv     # 2,000 synthetic borrower records
+│   ├── models/
+│   │   └── credit_model.pkl             # Trained XGBoost model + SHAP TreeExplainer
+│   ├── generate_and_train.py            # Synthetic data generator & XGBoost training script
+│   ├── main.py                          # FastAPI service (/health, /predict, Gemini synthesis)
+│   ├── test_predict.py                  # Direct inference unit check
+│   ├── verify_cloud_llm.py              # End-to-end TestClient check (Gemini + fallback)
+│   ├── Procfile                         # Container start command (Render / Railway)
+│   ├── requirements.txt
+│   └── .env.example
+└── frontend/
+    ├── src/
+    │   ├── components/
+    │   │   ├── LedgerPrimitives.jsx     # BrandMark, StatusIndicator, ScoreScaleBar, formatters
+    │   │   ├── Navbar.jsx               # Role-aware top bar & mobile navigation
+    │   │   ├── Dashboard.jsx            # Loan officer queue, portfolio KPIs & tier mix bar
+    │   │   ├── ApplicationDetail.jsx    # Underwriting dossier view & officer decision actions
+    │   │   ├── ApplicationForm.jsx      # 3-step intake wizard with sample presets
+    │   │   ├── ScoreGauge.jsx           # Circular SVG trust score dial + linear scale
+    │   │   ├── ShapChart.jsx            # Recharts horizontal diverging SHAP bar chart
+    │   │   └── ModelSpec.jsx            # Pipeline & feature engineering specification page
+    │   ├── config/
+    │   │   └── api.js                   # Dynamic VITE_API_URL / relative /api URL helper
+    │   ├── context/
+    │   │   └── AuthContext.jsx          # JWT session state, login, register & logout
+    │   ├── pages/
+    │   │   ├── Login.jsx                # Asymmetric split sign-in/register + dossier preview
+    │   │   └── ApplicantPortal.jsx      # Borrower self-service portal
+    │   ├── App.jsx                      # React Router v7 routes & ProtectedRoute guards
+    │   ├── main.jsx
+    │   └── index.css
+    ├── .env.example
+    ├── tailwind.config.js
+    ├── vite.config.js
+    └── package.json
 ```
 
 ---
 
-## ⚡ Quick Start
+## Local Setup & Quick Start
 
-### 1. Start the Python AI Microservice (Port 8000)
+### Prerequisites
+- Node.js 18+
+- Python 3.10+
+- MongoDB (local instance or MongoDB Atlas cluster)
+
+### 1. Configure Environment Variables
+Copy the `.env.example` template in each service folder into `.env`:
+
+- **`backend/.env`**: Set `MONGODB_URI`, `JWT_SECRET`, `ML_SERVICE_URL=http://127.0.0.1:8000`, and `CLIENT_URL=http://localhost:5173`.
+- **`ml_service/.env`**: Set `GEMINI_API_KEY` (optional — if omitted, the service automatically uses the instant rule-based memo fallback).
+- **`frontend/.env`**: Leave `VITE_API_URL` blank to use the Vite dev proxy (`/api` → `http://localhost:5000`), or set `VITE_API_URL=http://localhost:5000`.
+
+### 2. Start the Python ML Microservice (Port 8000)
 
 ```bash
 cd ml_service
+pip install -r requirements.txt
 
-# Run data generation and model training (Step 1)
+# Optional: regenerate synthetic dataset and retrain XGBoost + SHAP artifact
 python generate_and_train.py
 
-# Start the FastAPI server (Step 2)
+# Start FastAPI
 python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-### 2. Start the Express Backend (Port 5000)
+### 3. Seed Demo Accounts & Start the Express Backend (Port 5000)
 
 ```bash
 cd backend
 npm install
-node server.js
+
+# Optional: seed demo loan officer, borrower account, and initial dossier
+npm run seed
+
+npm start
 ```
 
-### 3. Start the React Frontend (Port 5173)
+Demo accounts created by `npm run seed` (also available as 1-click demo buttons on `/login`):
+- **Loan Officer:** `officer@credalt.io` / `Password123!`
+- **Applicant:** `borrower@credalt.io` / `Password123!`
+
+### 4. Start the React Frontend (Port 5173)
 
 ```bash
 cd frontend
@@ -157,36 +211,43 @@ Open **`http://localhost:5173`** in your browser.
 
 ---
 
-## 📡 API Endpoints
+## API Reference
 
-### Primary Backend (Express: `http://localhost:5000`)
+### Primary Backend (Express)
 | Method | Endpoint | Description | Access |
 |---|---|---|---|
-| `POST` | `/api/auth/register` | Register new user (name, email, password, role) | Public |
-| `POST` | `/api/auth/login` | Authenticate user & receive JWT token (7d) | Public |
-| `GET` | `/api/auth/me` | Current authenticated user profile | Bearer Token |
-| `GET` | `/api/health` | Service health, MongoDB status, and ML connectivity | Public |
-| `GET` | `/api/applications` | List applications (supports `?search=`, `?status=`, `?tier=`, `?sort=`) | Loan Officer |
-| `GET` | `/api/applications/my` | List only current user's submitted applications | Applicant |
-| `POST` | `/api/applications` | Ingests applicant, calls AI microservice, saves scored record | Authenticated |
-| `GET` | `/api/applications/:id` | Full details, SHAP array, and LLM report for a record | Officer / Owner |
-| `PATCH` | `/api/applications/:id/status`| Loan officer review (`APPROVED`, `REJECTED`, `MANUAL_REVIEW`) | Loan Officer |
-| `POST` | `/api/applications/seed` | Preload diverse synthetic borrower personas | Loan Officer |
+| `POST` | `/api/auth/register` | Register a new account (`name`, `email`, `password`, `role`) | Public |
+| `POST` | `/api/auth/login` | Authenticate user and return 7-day JWT + user profile | Public |
+| `GET` | `/api/auth/me` | Return current authenticated user profile | Bearer Token |
+| `GET` | `/api/health` | Return backend, MongoDB, and ML service connectivity status | Public |
+| `GET` | `/api/applications` | List dossiers (supports `search`, `status`, `tier`, `sort`, `limit`) | `loan_officer` |
+| `GET` | `/api/applications/my` | List dossiers belonging to the authenticated user | Authenticated |
+| `POST` | `/api/applications` | Score applicant via ML service and persist dossier to MongoDB | Authenticated |
+| `GET` | `/api/applications/:id` | Retrieve single dossier (metrics, SHAP values, memo, status) | Officer or Owner |
+| `PATCH` | `/api/applications/:id/status` | Update status (`PENDING`, `APPROVED`, `REJECTED`, `MANUAL_REVIEW`) and notes | `loan_officer` |
+| `POST` | `/api/applications/seed` | Score and insert 5 sample borrower personas into MongoDB | `loan_officer` |
 
-### AI Microservice (FastAPI: `http://127.0.0.1:8000`)
+### ML Microservice (FastAPI)
 | Method | Endpoint | Description |
 |---|---|---|
-| `GET` | `/health` | Microservice status and loaded model features |
-| `POST` | `/predict` | Ingests telemetry, runs XGBoost + SHAP + 3-Tier LLM, returns JSON |
+| `GET` | `/` | Service metadata and model load status |
+| `GET` | `/health` | Health check and loaded XGBoost feature names |
+| `POST` | `/predict` | Validates `ApplicantInput`, runs XGBoost + SHAP + Gemini memo synthesis |
 
 ---
 
-## 🧪 Automated Verification
+## Verification Scripts
 
-Verify end-to-end inference, SHAP calculations, and automatic Cloud LLM fallback:
+Run the FastAPI verification suite to test XGBoost inference, SHAP attribution, direct Gemini synthesis (< 3s), and instant rule fallback:
 
 ```bash
 cd ml_service
 python verify_cloud_llm.py
 ```
 
+Build check for the React frontend:
+
+```bash
+cd frontend
+npm run build
+```
